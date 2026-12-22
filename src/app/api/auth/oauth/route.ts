@@ -8,25 +8,31 @@ export async function GET(req: Request) {
       {
         configured: false,
         error:
-          "Google OAuth requires Supabase Auth configuration (NEXT_PUBLIC_SUPABASE_URL and Google provider enabled in Supabase Dashboard).",
+          "Google OAuth requires Supabase Auth configuration (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and Google provider enabled in Supabase Dashboard).",
       },
       { status: 501 }
     );
   }
 
   const url = new URL(req.url);
-  const redirectTo = `${url.origin}/auth?oauth=callback`;
+  const redirectTo = `${url.origin}/auth/callback`;
   const client = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false, flowType: "pkce" } }
   );
   const { data, error } = await client.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo },
+    options: {
+      redirectTo,
+      queryParams: { access_type: "offline", prompt: "consent" },
+    },
   });
   if (error || !data.url) {
-    return NextResponse.json({ error: error?.message ?? "OAuth initialization failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: error?.message ?? "OAuth initialization failed" },
+      { status: 500 }
+    );
   }
   return NextResponse.json({ configured: true, url: data.url });
 }

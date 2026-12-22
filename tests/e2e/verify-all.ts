@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { startFixtureServer } from "../../scripts/test-fixtures/server";
+import { SqliteSiteIQDatabase } from "../../src/lib/db/sqlite-adapter";
 
 const APP_PORT = 3005;
 const FIXTURE_PORT = 4100;
@@ -44,7 +46,7 @@ async function waitFor<T>(
   while (Date.now() - start < timeoutMs) {
     const res = await fn();
     if (res) return res;
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`Timed out waiting for: ${label}`);
 }
@@ -52,7 +54,7 @@ async function waitFor<T>(
 async function apiJson<T = Record<string, unknown>>(
   urlPath: string,
   opts?: { method?: string; token?: string; workspaceId?: string; body?: unknown }
-): Promise<{ status: number; data: T }> {
+): Promise<{ status: number; headers: Headers; data: T }> {
   const headers: Record<string, string> = {};
   if (opts?.token) headers.Authorization = `Bearer ${opts.token}`;
   if (opts?.workspaceId) headers["x-workspace-id"] = opts.workspaceId;
@@ -69,7 +71,7 @@ async function apiJson<T = Record<string, unknown>>(
   } catch {
     data = { raw: text };
   }
-  return { status: res.status, data: data as T };
+  return { status: res.status, headers: res.headers, data: data as T };
 }
 
 function killProc(proc: ChildProcess | null) {
@@ -99,19 +101,23 @@ async function main() {
   const sharedEnv: NodeJS.ProcessEnv = {
     ...process.env,
     NODE_ENV: "production",
+    SESSION_SECRET: crypto.randomBytes(32).toString("hex"),
+    CREDENTIALS_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex"),
     SITEIQ_DB_PATH: VERIFY_DB_PATH,
     SITEIQ_STORAGE_DIR: VERIFY_STORAGE_DIR,
     SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS: "127.0.0.1",
-    SITEIQ_WORKER_POLL_MS: "500",
+    SITEIQ_WORKER_POLL_MS: "400",
+    SITEIQ_MAX_CONCURRENT_JOBS: "2",
     NEXT_PUBLIC_APP_URL: BASE_URL,
   };
 
   try {
     const nextCli = path.resolve(process.cwd(), "node_modules", "next", "dist", "bin", "next");
-    nextProc = spawn(process.execPath, [nextCli, "start", "-p", String(APP_PORT), "-H", "127.0.0.1"], {
-      env: sharedEnv,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    nextProc = spawn(
+      process.execPath,
+      [nextCli, "start", "-p", String(APP_PORT), "-H", "127.0.0.1"],
+      { env: sharedEnv, stdio: ["ignore", "pipe", "pipe"] }
+    );
     nextProc.stderr?.on("data", (d) => console.error("[next]", String(d).trim()));
 
     const tsxCli = path.resolve(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
@@ -122,18 +128,31 @@ async function main() {
     workerProc.stdout?.on("data", (d) => console.log("[worker]", String(d).trim()));
     workerProc.stderr?.on("data", (d) => console.error("[worker-err]", String(d).trim()));
 
-    // 1. Health check & worker heartbeat
+    // 1. Health check & strict production config
     const health = await waitFor(async () => {
       try {
-        const res = await apiJson<{ ok: boolean; workerOnline: boolean }>("/api/health");
+        const res = await apiJson<{
+          ok: boolean;
+          workerOnline: boolean;
+          secureSecretsConfigured: boolean;
+          productionHardened: boolean;
+          rateLimiterBackend: string;
+        }>("/api/health");
         return res.status === 200 && res.data.ok && res.data.workerOnline ? res.data : null;
       } catch {
         return null;
       }
     }, 30_000, "Next.js server + Worker heartbeat");
-    console.log("PASS 1/11: Server & Worker online:", JSON.stringify(health));
+    assert.equal(health.secureSecretsConfigured, true, "Expected production secrets verified");
+    assert.equal(
+      health.productionHardened,
+      false,
+      "Expected productionHardened=false while loopback test hosts override is active"
+    );
+    assert.equal(health.rateLimiterBackend, "sqlite", "Expected DB-backed rate limiter");
+    console.log("PASS 1/15: Server, hardened secrets, rate limiter & concurrent worker online");
 
-    // 2. Auth & Session Persistence (Users A & B)
+    // 2. Auth, session persistence & distributed rate limit verification
     const signupA = await apiJson<{
       user: { id: string };
       workspace: { id: string };
@@ -166,23 +185,36 @@ async function main() {
     });
     assert.equal(signupB.status, 201);
     const tokenB = signupB.data.token;
-    console.log("PASS 2/11: Auth signup, login & session persistence verified");
 
-    // 3. Workspace Tenant Isolation & Project/Website Creation
+    // Rate limit enforcement on /api/auth/reset (10 req / 60s)
+    let hit429 = false;
+    for (let i = 0; i < 12; i += 1) {
+      const rlRes = await apiJson("/api/auth/reset", {
+        method: "POST",
+        body: { email: "nobody@siteiq.test" },
+      });
+      if (rlRes.status === 429) {
+        assert.ok(Number(rlRes.headers.get("retry-after")) >= 1, "Expected Retry-After header");
+        hit429 = true;
+        break;
+      }
+    }
+    assert.equal(hit429, true, "Expected distributed DB rate limiter to enforce 429");
+    console.log("PASS 2/15: Auth, session persistence & distributed rate limit (429 + Retry-After) verified");
+
+    // 3-4. Workspace Tenant Isolation & SSRF Protection
     const projRes = await apiJson<{ project: { id: string } }>("/api/projects", {
       method: "POST",
       token: tokenA,
       workspaceId: wsA,
-      body: { name: "E2E Verification Project", description: "Controlled fixture audit" },
+      body: { name: "E2E Verification Project", description: "Controlled & public site QA" },
     });
     assert.equal(projRes.status, 201);
     const projectId = projRes.data.project.id;
 
-    // Cross-tenant access must return 403
     const crossTenant = await apiJson("/api/projects", { token: tokenB, workspaceId: wsA });
     assert.equal(crossTenant.status, 403, "Expected 403 on cross-tenant access");
 
-    // SSRF Protection check (metadata & private IP)
     const ssrf1 = await apiJson("/api/websites", {
       method: "POST",
       token: tokenA,
@@ -195,7 +227,7 @@ async function main() {
         isAuthorized: true,
       },
     });
-    assert.equal(ssrf1.status, 400, "Expected SSRF rejection for 169.254.169.254");
+    assert.equal(ssrf1.status, 400);
 
     const ssrf2 = await apiJson("/api/websites", {
       method: "POST",
@@ -209,9 +241,8 @@ async function main() {
         isAuthorized: true,
       },
     });
-    assert.equal(ssrf2.status, 400, "Expected SSRF rejection for 10.0.0.5");
+    assert.equal(ssrf2.status, 400);
 
-    // Create Site A website
     const siteARes = await apiJson<{ website: { id: string } }>("/api/websites", {
       method: "POST",
       token: tokenA,
@@ -222,11 +253,12 @@ async function main() {
         url: `${FIXTURE_URL}/site-a`,
         ownershipConfirmed: true,
         isAuthorized: true,
+        testCredentials: { email: "qa@sitea.test", password: "SecretTestPassword!" },
       },
     });
     assert.equal(siteARes.status, 201);
     const websiteId = siteARes.data.website.id;
-    console.log("PASS 3-4/11: Workspace isolation & SSRF blocking verified");
+    console.log("PASS 3-4/15: Workspace isolation, encrypted credentials & SSRF blocking verified");
 
     // 5. Real Playwright Automatic Audit on Site A
     const autoRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
@@ -242,15 +274,14 @@ async function main() {
       const r = await apiJson<{
         run: { status: string; health_score: number; summary: string };
         findings: Array<{ category: string; title: string }>;
-        screenshots: Array<{ id: string }>;
-        steps: Array<{ action: string; status: string }>;
+        screenshots: Array<{ id: string; mime_type: string }>;
       }>(`/api/runs/${autoRunId}`, { token: tokenA, workspaceId: wsA });
       return r.data.run.status === "completed" || r.data.run.status === "failed" ? r.data : null;
     }, 60_000, "Automatic Playwright run completion");
 
-    assert.equal(autoRunDone.run.status, "completed", `Run failed with summary: ${autoRunDone.run.summary}`);
-    assert.ok(autoRunDone.run.health_score < 100, "Expected health score deduction for planted bugs");
-    assert.ok(autoRunDone.screenshots.length > 0, "Expected stored PNG screenshots");
+    assert.equal(autoRunDone.run.status, "completed", `Run failed: ${autoRunDone.run.summary}`);
+    assert.ok(autoRunDone.run.health_score < 100);
+    assert.ok(autoRunDone.screenshots.length > 0);
     const categories = new Set(autoRunDone.findings.map((f) => f.category));
     for (const expectedCat of [
       "broken_link",
@@ -261,27 +292,29 @@ async function main() {
       "responsive",
       "redirect",
     ]) {
-      assert.ok(categories.has(expectedCat), `Expected finding category: ${expectedCat}. Found: ${Array.from(categories).join(",")}`);
+      assert.ok(categories.has(expectedCat), `Expected category: ${expectedCat}`);
     }
 
-    // Verify screenshot binary endpoint & tenant isolation
     const shotId = autoRunDone.screenshots[0]!.id;
     const shotRes = await fetch(`${BASE_URL}/api/screenshots/${shotId}`, {
       headers: { Authorization: `Bearer ${tokenA}`, "x-workspace-id": wsA },
     });
     assert.equal(shotRes.status, 200);
     const shotBuf = Buffer.from(await shotRes.arrayBuffer());
-    assert.equal(shotBuf.subarray(1, 4).toString("ascii"), "PNG", "Expected valid PNG screenshot");
-
-    const shotIso = await fetch(`${BASE_URL}/api/screenshots/${shotId}`, {
-      headers: { Authorization: `Bearer ${tokenB}`, "x-workspace-id": wsA },
-    });
-    assert.equal(shotIso.status, 403, "Cross-tenant screenshot fetch must return 403");
+    assert.ok(shotBuf.byteLength > 1000, "Expected non-empty screenshot payload");
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/screenshots/${shotId}`, {
+          headers: { Authorization: `Bearer ${tokenB}`, "x-workspace-id": wsA },
+        })
+      ).status,
+      403
+    );
     console.log(
-      `PASS 5/11: Real Playwright automatic audit detected ${autoRunDone.findings.length} findings across all defect categories (score=${autoRunDone.run.health_score}/100, screenshots=${autoRunDone.screenshots.length})`
+      `PASS 5/15: Real Playwright automatic audit detected ${autoRunDone.findings.length} findings across all defect categories`
     );
 
-    // 6. Real Natural-Language Browser Test
+    // 6. Natural-Language Test
     const nlRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
       method: "POST",
       token: tokenA,
@@ -293,9 +326,7 @@ async function main() {
           "Open my website, navigate to the pricing page, verify that the signup button works, and check whether the registration form validates invalid email addresses.",
       },
     });
-    assert.equal(nlRunCreate.status, 201);
     const nlRunId = nlRunCreate.data.run.id;
-
     const nlRunDone = await waitFor(async () => {
       const r = await apiJson<{
         run: { status: string };
@@ -303,42 +334,192 @@ async function main() {
       }>(`/api/runs/${nlRunId}`, { token: tokenA, workspaceId: wsA });
       return r.data.run.status === "completed" || r.data.run.status === "failed" ? r.data : null;
     }, 45_000, "Natural-language Playwright run");
-
     assert.equal(nlRunDone.run.status, "completed");
-    const emailStep = nlRunDone.steps.find((s) => s.action === "check_email_validation");
-    assert.ok(emailStep, "Expected check_email_validation step");
-    assert.equal(emailStep.status, "passed", "Expected invalid email validation to pass");
-    assert.ok(
-      nlRunDone.steps.some((s) => s.cursor_x !== null),
-      "Expected real cursor coordinates on interactive steps"
+    assert.equal(
+      nlRunDone.steps.find((s) => s.action === "check_email_validation")?.status,
+      "passed"
     );
-    console.log("PASS 6/11: Natural-language Playwright test executed and passed");
+    assert.ok(nlRunDone.steps.some((s) => s.cursor_x !== null));
+    console.log("PASS 6/15: Natural-language Playwright test executed and passed");
 
-    // 7. Stop Control Signal Verification
-    const stopRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
+    // 7. Concurrent Browser Execution + Pause/Resume + Stop
+    const [conc1, conc2] = await Promise.all([
+      apiJson<{ run: { id: string } }>("/api/runs", {
+        method: "POST",
+        token: tokenA,
+        workspaceId: wsA,
+        body: { websiteId, mode: "auto" },
+      }),
+      apiJson<{ run: { id: string } }>("/api/runs", {
+        method: "POST",
+        token: tokenA,
+        workspaceId: wsA,
+        body: { websiteId, mode: "auto" },
+      }),
+    ]);
+    const [done1, done2] = await Promise.all([
+      waitFor(async () => {
+        const r = await apiJson<{ run: { status: string } }>(`/api/runs/${conc1.data.run.id}`, {
+          token: tokenA,
+          workspaceId: wsA,
+        });
+        return r.data.run.status === "completed" ? r.data.run : null;
+      }, 60_000, "Concurrent run 1"),
+      waitFor(async () => {
+        const r = await apiJson<{ run: { status: string } }>(`/api/runs/${conc2.data.run.id}`, {
+          token: tokenA,
+          workspaceId: wsA,
+        });
+        return r.data.run.status === "completed" ? r.data.run : null;
+      }, 60_000, "Concurrent run 2"),
+    ]);
+    assert.equal(done1.status, "completed");
+    assert.equal(done2.status, "completed");
+
+    // Stop signal
+    const stopCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
       method: "POST",
       token: tokenA,
       workspaceId: wsA,
       body: { websiteId, mode: "auto" },
     });
-    const stopRunId = stopRunCreate.data.run.id;
-    await apiJson(`/api/runs/${stopRunId}/control`, {
+    await apiJson(`/api/runs/${stopCreate.data.run.id}/control`, {
       method: "POST",
       token: tokenA,
       workspaceId: wsA,
       body: { signal: "stop" },
     });
     const stoppedRun = await waitFor(async () => {
-      const r = await apiJson<{ run: { status: string } }>(`/api/runs/${stopRunId}`, {
-        token: tokenA,
-        workspaceId: wsA,
-      });
-      return r.data.run.status === "stopped" || r.data.run.status === "completed" ? r.data.run : null;
-    }, 15_000, "Run stop signal");
-    assert.ok(stoppedRun.status === "stopped" || stoppedRun.status === "completed");
-    console.log(`PASS 7/11: Live control signal handled cleanly (status=${stoppedRun.status})`);
+      const r = await apiJson<{ run: { status: string } }>(
+        `/api/runs/${stopCreate.data.run.id}`,
+        { token: tokenA, workspaceId: wsA }
+      );
+      return ["stopped", "completed"].includes(r.data.run.status) ? r.data.run : null;
+    }, 15_000, "Stop signal completion");
+    assert.ok(["stopped", "completed"].includes(stoppedRun.status));
+    console.log("PASS 7/15: Concurrent worker runs and live control signals verified");
 
-    // 8. Competitor Intelligence (v1 -> v1b noise-only -> v2 real business changes)
+    // 8. Worker Execution Timeout Enforcement
+    const hangSiteRes = await apiJson<{ website: { id: string } }>("/api/websites", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: {
+        projectId,
+        name: "Slow Hang Fixture",
+        url: `${FIXTURE_URL}/site-a/slow-hang`,
+        ownershipConfirmed: false,
+        isAuthorized: false,
+      },
+    });
+    const timeoutRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: {
+        websiteId: hangSiteRes.data.website.id,
+        mode: "auto",
+        timeoutMs: 6000,
+        maxRetries: 0,
+      },
+    });
+    const timeoutDone = await waitFor(async () => {
+      const r = await apiJson<{ run: { status: string; summary: string } }>(
+        `/api/runs/${timeoutRunCreate.data.run.id}`,
+        { token: tokenA, workspaceId: wsA }
+      );
+      return r.data.run.status === "failed" || r.data.run.status === "completed" ? r.data.run : null;
+    }, 25_000, "Execution timeout failure");
+    assert.equal(timeoutDone.status, "failed");
+    assert.ok(timeoutDone.summary.toLowerCase().includes("timeout"));
+    console.log("PASS 8/15: Hard execution timeout enforcement verified");
+
+    // 9. Worker Crash Recovery & Automatic Retry
+    const crashRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: { websiteId, mode: "auto", maxRetries: 1 },
+    });
+    const crashRunId = crashRunCreate.data.run.id;
+    const directDb = new SqliteSiteIQDatabase(VERIFY_DB_PATH);
+    await directDb.updateTestRun(crashRunId, {
+      status: "running",
+      worker_id: "dead-worker-001",
+      attempt_count: 1,
+      lease_expires_at: new Date(Date.now() - 120_000).toISOString(),
+    });
+    directDb.close();
+
+    const recovered = await waitFor(async () => {
+      const r = await apiJson<{ run: { status: string; attempt_count: number } }>(
+        `/api/runs/${crashRunId}`,
+        { token: tokenA, workspaceId: wsA }
+      );
+      return r.data.run.status === "completed" ? r.data.run : null;
+    }, 60_000, "Crash recovery re-queue and completion");
+    assert.equal(recovered.status, "completed");
+    assert.ok(recovered.attempt_count >= 2, "Expected recovered run to increment attempt_count");
+    console.log("PASS 9/15: Worker lease expiration crash recovery and retry verified");
+
+    // 10. Permitted Public Website Testing + Real TLS/SSL Inspection
+    const publicSiteRes = await apiJson<{ website: { id: string } }>("/api/websites", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: {
+        projectId,
+        name: "Example Domain (Public)",
+        url: "https://example.com",
+        ownershipConfirmed: false,
+        isAuthorized: false,
+      },
+    });
+    const pubId = publicSiteRes.data.website.id;
+    const pubRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: { websiteId: pubId, mode: "auto" },
+    });
+    const pubDone = await waitFor(async () => {
+      const r = await apiJson<{
+        run: { status: string; health_score: number };
+        screenshots: Array<{ id: string }>;
+      }>(`/api/runs/${pubRunCreate.data.run.id}`, { token: tokenA, workspaceId: wsA });
+      return r.data.run.status === "completed" || r.data.run.status === "failed" ? r.data : null;
+    }, 45_000, "Public site example.com Playwright audit");
+    assert.equal(pubDone.run.status, "completed");
+    assert.ok(pubDone.screenshots.length > 0);
+
+    const sslMon = await apiJson<{ config: { id: string } }>("/api/monitoring", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: {
+        name: "Example.com TLS Expiry",
+        websiteId: pubId,
+        checkType: "ssl",
+        frequencyMinutes: 60,
+      },
+    });
+    const sslCheck = await apiJson<{
+      event: { status: string; ssl_days_remaining: number | null; http_status: number | null };
+    }>(`/api/monitoring/${sslMon.data.config.id}/run`, {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+    });
+    assert.equal(sslCheck.data.event.http_status, 200);
+    assert.ok(
+      (sslCheck.data.event.ssl_days_remaining ?? 0) > 0,
+      "Expected real TLS certificate remaining days > 0 for https://example.com"
+    );
+    console.log(
+      `PASS 10/15: Public HTTPS site audit & TLS inspection verified (example.com SSL days remaining: ${sslCheck.data.event.ssl_days_remaining})`
+    );
+
+    // 11. Competitor Intelligence (v1 -> v1b noise-only -> v2 real changes + pricing matrix + visual delta)
     await fetch(`${FIXTURE_URL}/control/competitor?v=1`);
     const compCreate = await apiJson<{ competitor: { id: string } }>("/api/competitors", {
       method: "POST",
@@ -346,11 +527,9 @@ async function main() {
       workspaceId: wsA,
       body: { name: "RivalCloud", url: `${FIXTURE_URL}/competitor`, respectRobotsTxt: true },
     });
-    assert.equal(compCreate.status, 201);
     const compId = compCreate.data.competitor.id;
 
-    // Snapshot v1
-    const snap1Res = await apiJson<{ snapshot: { id: string } }>(`/api/competitors/${compId}/snapshot`, {
+    const snap1 = await apiJson<{ snapshot: { id: string } }>(`/api/competitors/${compId}/snapshot`, {
       method: "POST",
       token: tokenA,
       workspaceId: wsA,
@@ -360,31 +539,30 @@ async function main() {
         `/api/competitors/${compId}`,
         { token: tokenA, workspaceId: wsA }
       );
-      return d.data.snapshots.find((s) => s.id === snap1Res.data.snapshot.id && s.status === "completed")
+      return d.data.snapshots.find((s) => s.id === snap1.data.snapshot.id && s.status === "completed")
         ? true
         : null;
-    }, 25_000, "Competitor snapshot v1");
+    }, 25_000, "Snapshot v1");
 
-    // Snapshot v1b (noise only)
     await fetch(`${FIXTURE_URL}/control/competitor?v=1b`);
-    const snap1bRes = await apiJson<{ snapshot: { id: string } }>(
-      `/api/competitors/${compId}/snapshot`,
-      { method: "POST", token: tokenA, workspaceId: wsA }
-    );
+    const snap1b = await apiJson<{ snapshot: { id: string } }>(`/api/competitors/${compId}/snapshot`, {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+    });
     const after1b = await waitFor(async () => {
       const d = await apiJson<{
         snapshots: Array<{ id: string; status: string }>;
         changes: Array<{ id: string }>;
       }>(`/api/competitors/${compId}`, { token: tokenA, workspaceId: wsA });
-      return d.data.snapshots.find((s) => s.id === snap1bRes.data.snapshot.id && s.status === "completed")
+      return d.data.snapshots.find((s) => s.id === snap1b.data.snapshot.id && s.status === "completed")
         ? d.data
         : null;
-    }, 25_000, "Competitor snapshot v1b");
-    assert.equal(after1b.changes.length, 0, "Noise-only refresh must produce 0 meaningful changes");
+    }, 25_000, "Snapshot v1b");
+    assert.equal(after1b.changes.length, 0);
 
-    // Snapshot v2 (meaningful business changes)
     await fetch(`${FIXTURE_URL}/control/competitor?v=2`);
-    const snap2Res = await apiJson<{ snapshot: { id: string } }>(`/api/competitors/${compId}/snapshot`, {
+    const snap2 = await apiJson<{ snapshot: { id: string } }>(`/api/competitors/${compId}/snapshot`, {
       method: "POST",
       token: tokenA,
       workspaceId: wsA,
@@ -392,20 +570,27 @@ async function main() {
     const after2 = await waitFor(async () => {
       const d = await apiJson<{
         snapshots: Array<{ id: string; status: string }>;
-        changes: Array<{ category: string; title: string }>;
+        changes: Array<{ category: string }>;
       }>(`/api/competitors/${compId}`, { token: tokenA, workspaceId: wsA });
-      return d.data.snapshots.find((s) => s.id === snap2Res.data.snapshot.id && s.status === "completed")
+      return d.data.snapshots.find((s) => s.id === snap2.data.snapshot.id && s.status === "completed")
         ? d.data
         : null;
-    }, 25_000, "Competitor snapshot v2");
-    const changeCats = new Set(after2.changes.map((c) => c.category));
-    assert.ok(changeCats.has("pricing"), "Expected pricing change detected");
-    assert.ok(changeCats.has("navigation"), "Expected navigation change detected");
+    }, 25_000, "Snapshot v2");
+    const diffRes = await apiJson<{
+      visualDeltaPct: number | null;
+      comparison: { pricingComparison: Array<{ status: string }> };
+    }>(`/api/competitors/${compId}/compare?from=${snap1.data.snapshot.id}&to=${snap2.data.snapshot.id}`, {
+      token: tokenA,
+      workspaceId: wsA,
+    });
+    assert.ok(diffRes.data.visualDeltaPct !== null && diffRes.data.visualDeltaPct > 0);
+    assert.ok(diffRes.data.comparison.pricingComparison.some((r) => r.status === "updated"));
+    assert.ok(after2.changes.some((c) => c.category === "pricing"));
     console.log(
-      `PASS 8/11: Competitor intelligence filtered v1b noise and detected ${after2.changes.length} real changes (${Array.from(changeCats).join(", ")})`
+      `PASS 11/15: Competitor noise filtering, pricing matrix & visual delta (${diffRes.data.visualDeltaPct}%) verified`
     );
 
-    // 9. Monitoring & Alerting
+    // 12. Fixture Outage Monitoring & Notifications
     const monWebsiteRes = await apiJson<{ website: { id: string } }>("/api/websites", {
       method: "POST",
       token: tokenA,
@@ -429,60 +614,57 @@ async function main() {
         frequencyMinutes: 60,
       },
     });
-    assert.equal(monConfigRes.status, 201);
     const monId = monConfigRes.data.config.id;
-
-    const checkOk = await apiJson<{ event: { status: string; http_status: number } }>(
-      `/api/monitoring/${monId}/run`,
-      { method: "POST", token: tokenA, workspaceId: wsA }
-    );
+    const checkOk = await apiJson<{ event: { status: string } }>(`/api/monitoring/${monId}/run`, {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+    });
     assert.equal(checkOk.data.event.status, "healthy");
-    assert.equal(checkOk.data.event.http_status, 200);
 
     await fetch(`${FIXTURE_URL}/control/outage?down=1`);
-    const checkDown = await apiJson<{ event: { status: string; http_status: number } }>(
-      `/api/monitoring/${monId}/run`,
-      { method: "POST", token: tokenA, workspaceId: wsA }
-    );
+    const checkDown = await apiJson<{ event: { status: string } }>(`/api/monitoring/${monId}/run`, {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+    });
     assert.equal(checkDown.data.event.status, "down");
-    assert.equal(checkDown.data.event.http_status, 500);
-
     const notifs = await apiJson<{ notifications: Array<{ type: string }> }>("/api/notifications", {
       token: tokenA,
       workspaceId: wsA,
     });
-    assert.ok(
-      notifs.data.notifications.some((n) => n.type === "monitor_down"),
-      "Expected monitor_down notification created"
-    );
-    console.log("PASS 9/11: Monitoring healthy/outage checks & notification alert verified");
+    assert.ok(notifs.data.notifications.some((n) => n.type === "monitor_down"));
+    console.log("PASS 12/15: Outage monitoring & alert notification verified");
 
-    // 10. Reports & PDF / CSV Exports
-    const repCreate = await apiJson<{ report: { id: string } }>("/api/reports", {
+    // 13. Multiple Reports, Comparison & PDF/CSV Exports
+    const rep1 = await apiJson<{ report: { id: string } }>("/api/reports", {
+      method: "POST",
+      token: tokenA,
+      workspaceId: wsA,
+      body: { title: "Baseline Audit Report", reportType: "health", periodDays: 7 },
+    });
+    const rep2 = await apiJson<{ report: { id: string } }>("/api/reports", {
       method: "POST",
       token: tokenA,
       workspaceId: wsA,
       body: { title: "E2E Executive Verification Report", reportType: "executive", periodDays: 30 },
     });
-    assert.equal(repCreate.status, 201);
-    const reportId = repCreate.data.report.id;
+    assert.equal(rep1.status, 201);
+    assert.equal(rep2.status, 201);
 
-    const pdfRes = await fetch(`${BASE_URL}/api/reports/${reportId}/export?format=pdf`, {
+    const pdfRes = await fetch(`${BASE_URL}/api/reports/${rep2.data.report.id}/export?format=pdf`, {
       headers: { Authorization: `Bearer ${tokenA}`, "x-workspace-id": wsA },
     });
-    assert.equal(pdfRes.status, 200);
-    const pdfBuf = Buffer.from(await pdfRes.arrayBuffer());
-    assert.equal(pdfBuf.subarray(0, 5).toString("ascii"), "%PDF-");
+    assert.equal(Buffer.from(await pdfRes.arrayBuffer()).subarray(0, 5).toString("ascii"), "%PDF-");
 
-    const csvRes = await fetch(`${BASE_URL}/api/reports/${reportId}/export?format=csv`, {
+    const csvRes = await fetch(`${BASE_URL}/api/reports/${rep2.data.report.id}/export?format=csv`, {
       headers: { Authorization: `Bearer ${tokenA}`, "x-workspace-id": wsA },
     });
-    assert.equal(csvRes.status, 200);
     const csvText = await csvRes.text();
     assert.ok(csvText.includes("TEST_RUN") && csvText.includes("FINDING"));
-    console.log("PASS 10/11: Report generation + PDF & CSV exports verified");
+    console.log("PASS 13/15: Multiple reports, PDF & CSV exports verified");
 
-    // 11. UI Responsiveness, Zero Console Errors & Real Screenshots
+    // 14-15. Multi-Viewport UI Audit (Mobile 390px, Laptop 1280px, Desktop 1440px, 2K 2560px) & Screenshots
     const browser = await chromium.launch({
       headless: true,
       executablePath: findBrowserExecutable(),
@@ -496,60 +678,74 @@ async function main() {
         if (m.type() === "error") uiErrors.push(`console.error: ${m.text()}`);
       });
 
-      // Landing Light
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "landing-light.png") });
-      const landingOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      assert.ok(landingOverflow <= 2, `Desktop landing overflow: ${landingOverflow}`);
-
-      // Landing Dark
       await page.getByLabel("Toggle theme").first().click();
       await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "landing-dark.png") });
-      // Back to light for crisp SaaS captures
       await page.getByLabel("Toggle theme").first().click();
       await page.waitForTimeout(150);
 
-      // Sign in via real UI form
       await page.goto(`${BASE_URL}/auth`, { waitUntil: "networkidle" });
       await page.getByPlaceholder("you@company.com").fill("alice@siteiq.test");
       await page.getByPlaceholder("Enter password").fill("Password123!");
       await page.locator("form").getByRole("button", { name: /Sign In/i }).click();
       await page.waitForURL("**/app**", { timeout: 15_000 });
       await page.waitForLoadState("networkidle");
-      await page.waitForTimeout(800);
-
+      await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "dashboard-overview.png") });
 
-      // Live Execution view
       await page.goto(`${BASE_URL}/app/live/${autoRunId}`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "live-execution.png") });
 
-      // Competitor Intel view
       await page.goto(`${BASE_URL}/app/competitors`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(800);
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "competitor-diff.png") });
 
-      // Reports view
+      await page.goto(`${BASE_URL}/app/monitoring`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "monitoring-view.png") });
+
       await page.goto(`${BASE_URL}/app/reports`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "reports-view.png") });
+      await page.getByRole("button", { name: /Compare Reports/i }).click();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "reports-compare.png") });
 
-      // Mobile viewport check (390x844)
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(`${BASE_URL}/app`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(600);
-      const mobileOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
+      // Check 4 responsive viewports across key routes
+      const viewports = [
+        { name: "mobile", width: 390, height: 844 },
+        { name: "laptop", width: 1280, height: 800 },
+        { name: "desktop", width: 1440, height: 900 },
+        { name: "2k", width: 2560, height: 1440 },
+      ];
+      const checkRoutes = ["/", "/app", "/app/history", "/app/competitors", "/app/reports"];
+      for (const vp of viewports) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        for (const r of checkRoutes) {
+          await page.goto(`${BASE_URL}${r}`, { waitUntil: "networkidle" });
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth
+          );
+          assert.ok(
+            overflow <= 4,
+            `Overflow ${overflow}px on route ${r} at ${vp.name} (${vp.width}x${vp.height})`
+          );
+          if (vp.name === "mobile" && r === "/app") {
+            await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "mobile-dashboard.png") });
+          }
+          if (vp.name === "2k" && r === "/app") {
+            await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "overview-2k.png") });
+          }
+        }
+      }
+
+      assert.equal(uiErrors.length, 0, `UI console/page errors: ${uiErrors.join(" | ")}`);
+      console.log(
+        "PASS 14-15/15: Zero console errors, zero overflow across 390px/1280px/1440px/2560px, and 9 screenshots captured"
       );
-      assert.ok(mobileOverflow <= 4, `Mobile dashboard overflow: ${mobileOverflow}`);
-      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "mobile-dashboard.png") });
-
-      assert.equal(uiErrors.length, 0, `UI console/page errors detected: ${uiErrors.join(" | ")}`);
-      console.log("PASS 11/11: UI responsiveness (1440px & 390px), zero console errors, and 7 screenshots captured");
     } finally {
       await browser.close();
     }

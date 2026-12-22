@@ -4,6 +4,7 @@ export interface BrowserTestExecutionInput {
   run: TestRunRecord;
   website: WebsiteRecord;
   testCases: TestCaseRecord[];
+  abortSignal?: AbortSignal;
 }
 
 export interface BrowserExecutionResult {

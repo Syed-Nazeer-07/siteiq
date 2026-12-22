@@ -107,7 +107,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       {/* 1. Navigation */}
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="shrink-0">
             <SiteIQLogo />
           </Link>
@@ -174,7 +174,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
 
       <main>
         {/* 2. Hero Section */}
-        <section className="mx-auto max-w-6xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24">
+        <section className="mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24">
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1 font-mono text-[11px] text-[var(--text-muted)]">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />

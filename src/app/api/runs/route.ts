@@ -10,6 +10,8 @@ const CreateRunSchema = z.object({
   suiteId: z.string().optional().nullable(),
   mode: z.enum(["auto", "nl", "custom"]).default("auto"),
   nlPrompt: z.string().max(2000).optional().nullable(),
+  timeoutMs: z.number().int().min(5000).max(300000).optional(),
+  maxRetries: z.number().int().min(0).max(3).optional(),
 });
 
 export async function GET(req: Request) {
@@ -35,11 +37,17 @@ export async function POST(req: Request) {
   const guard = await requireApiAuth(req, { minRole: "member" });
   if (!guard.ok) return guard.response;
 
-  const rl = checkRateLimit(`run:${guard.workspaceId}`, 30, 60_000);
+  const rl = await checkRateLimit(`run:${guard.workspaceId}`, 30, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: `Rate limit exceeded. Retry after ${rl.retryAfterSeconds}s.` },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "X-RateLimit-Remaining": "0",
+        },
+      }
     );
   }
 
@@ -90,6 +98,8 @@ export async function POST(req: Request) {
     target_url: website.url,
     provider: process.env.SITEIQ_BROWSER_PROVIDER ?? "playwright",
     regression_from_run_id: prevRun?.id ?? null,
+    timeout_ms: body.timeoutMs,
+    max_retries: body.maxRetries,
   });
 
   await db.incrementQuotaUsage(guard.workspaceId, periodKey, "runs_used");

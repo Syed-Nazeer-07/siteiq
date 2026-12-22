@@ -121,15 +121,20 @@ async function captureAndPersistScreenshot(
 ): Promise<{ id: string; width: number; height: number } | null> {
   try {
     const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
-    const buffer = await page.screenshot({ type: "png", fullPage });
-    const key = `${workspaceId}/${runId ?? snapshotId ?? "misc"}/${crypto.randomUUID()}.png`;
-    await saveArtifactBuffer(key, buffer, "image/png");
+    const usePng = isFailure || fullPage;
+    const buffer = usePng
+      ? await page.screenshot({ type: "png", fullPage })
+      : await page.screenshot({ type: "jpeg", quality: 78 });
+    const ext = usePng ? "png" : "jpg";
+    const mimeType = usePng ? "image/png" : "image/jpeg";
+    const key = `${workspaceId}/${runId ?? snapshotId ?? "misc"}/${crypto.randomUUID()}.${ext}`;
+    await saveArtifactBuffer(key, buffer, mimeType);
     const rec = await getDb().createScreenshot({
       workspace_id: workspaceId,
       run_id: runId,
       snapshot_id: snapshotId,
       storage_key: key,
-      mime_type: "image/png",
+      mime_type: mimeType,
       width: viewport.width,
       height: viewport.height,
       byte_size: buffer.byteLength,
@@ -142,7 +147,13 @@ async function captureAndPersistScreenshot(
   }
 }
 
-async function checkControlSignals(runId: string): Promise<"continue" | "stop"> {
+async function checkControlSignals(
+  runId: string,
+  abortSignal?: AbortSignal
+): Promise<"continue" | "stop"> {
+  if (abortSignal?.aborted) {
+    throw new Error("Execution timeout exceeded");
+  }
   const db = getDb();
   let run = await db.getTestRunByIdUnsafe(runId);
   if (!run) return "stop";
@@ -158,8 +169,16 @@ async function checkControlSignals(runId: string): Promise<"continue" | "stop"> 
     });
 
     const pauseStart = Date.now();
+    let ticks = 0;
     while (Date.now() - pauseStart < 300_000) {
-      await new Promise((r) => setTimeout(r, 500));
+      if (abortSignal?.aborted) {
+        throw new Error("Execution timeout exceeded");
+      }
+      await new Promise((r) => setTimeout(r, 400));
+      ticks += 1;
+      if (ticks % 20 === 0) {
+        await db.renewRunLease(runId, 60);
+      }
       run = await db.getTestRunByIdUnsafe(runId);
       if (!run || run.control_signal === "stop") {
         return "stop";
@@ -195,9 +214,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
 
   async executeTestRun(input: BrowserTestExecutionInput): Promise<BrowserExecutionResult> {
     const db = getDb();
-    const { run, website, testCases } = input;
+    const { run, website, testCases, abortSignal } = input;
     const startTime = Date.now();
-    const maxTimeoutMs = Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120_000);
+    const maxTimeoutMs = run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120_000);
 
     const urlCheck = await validateUrlWithDns(run.target_url);
     if (!urlCheck.valid) {
@@ -308,6 +327,10 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     };
 
     let browser: Browser | null = null;
+    const onAbort = () => {
+      if (browser) void browser.close().catch(() => {});
+    };
+    abortSignal?.addEventListener("abort", onAbort, { once: true });
     try {
       browser = await launchIsolatedBrowser();
       const context = await browser.newContext({
@@ -430,6 +453,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           recordStep,
           startTime,
           maxTimeoutMs,
+          abortSignal,
         });
 
         if (result === "stopped" || result === "captcha") {
@@ -455,6 +479,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           recordStep,
           startTime,
           maxTimeoutMs,
+          abortSignal,
         });
 
         if (result === "stopped" || result === "captcha") {
@@ -468,6 +493,10 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
                 : "Execution stopped by user.",
           };
         }
+      }
+
+      if (abortSignal?.aborted) {
+        throw new Error("Execution timeout exceeded");
       }
 
       // Persist all collected findings
@@ -551,6 +580,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         summary: aiAnalysis.executiveSummary,
       };
     } catch (err) {
+      if (abortSignal?.aborted) {
+        throw err;
+      }
       const message = redactSecrets(
         err instanceof Error ? err.message : "Browser worker execution failed",
         secretList
@@ -568,6 +600,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         summary: message,
       };
     } finally {
+      abortSignal?.removeEventListener("abort", onAbort);
       if (browser) {
         await browser.close().catch(() => {});
       }
@@ -604,6 +637,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     }) => Promise<string | null>;
     startTime: number;
     maxTimeoutMs: number;
+    abortSignal?: AbortSignal;
   }): Promise<"ok" | "stopped" | "captcha"> {
     const db = getDb();
     const { run, page, context, metrics, addFinding, recordStep } = ctx;
@@ -615,7 +649,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
 
     while (queue.length > 0 && visited.size < maxPages) {
       if (Date.now() - ctx.startTime > ctx.maxTimeoutMs) break;
-      const sig = await checkControlSignals(run.id);
+      const sig = await checkControlSignals(run.id, ctx.abortSignal);
       if (sig === "stop") {
         await db.updateTestRun(run.id, {
           status: "stopped",
@@ -661,6 +695,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           }
         }
       } catch (err) {
+        if (ctx.abortSignal?.aborted) {
+          throw err;
+        }
         const shotId = await recordStep({
           action: "navigate",
           target: targetUrl,
@@ -1254,13 +1291,14 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     }) => Promise<string | null>;
     startTime: number;
     maxTimeoutMs: number;
+    abortSignal?: AbortSignal;
   }): Promise<"ok" | "stopped" | "captcha"> {
     const db = getDb();
     const { run, page, metrics, addFinding, recordStep } = ctx;
 
     for (const step of ctx.steps) {
       if (Date.now() - ctx.startTime > ctx.maxTimeoutMs) break;
-      const sig = await checkControlSignals(run.id);
+      const sig = await checkControlSignals(run.id, ctx.abortSignal);
       if (sig === "stop") {
         await db.updateTestRun(run.id, {
           status: "stopped",
@@ -1591,6 +1629,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           });
         }
       } catch (err) {
+        if (ctx.abortSignal?.aborted) {
+          throw err;
+        }
         const shotId = await recordStep({
           action: step.type,
           target: step.description,

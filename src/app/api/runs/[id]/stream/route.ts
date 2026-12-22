@@ -32,7 +32,7 @@ export async function GET(
       let lastFingerprint = "";
       let iterations = 0;
 
-      while (!cancelled && iterations < 240) {
+      while (!cancelled && iterations < 600) {
         iterations += 1;
         const [run, steps, findings, screenshots] = await Promise.all([
           db.getTestRun(guard.workspaceId, id),
@@ -43,10 +43,16 @@ export async function GET(
 
         if (!run) break;
 
-        const fp = `${run.status}|${run.control_signal}|${run.current_action}|${steps.length}|${findings.length}|${screenshots.length}`;
+        const lastStep = steps[steps.length - 1];
+        const fp = `${run.status}|${run.control_signal}|${run.current_action}|${steps.length}|${
+          lastStep?.status ?? ""
+        }|${findings.length}|${screenshots.length}`;
+
         if (fp !== lastFingerprint) {
           lastFingerprint = fp;
           sendEvent("snapshot", { run, steps, findings, screenshots });
+        } else if (iterations % 20 === 0) {
+          controller.enqueue(encoder.encode(": keep-alive\n\n"));
         }
 
         if (
@@ -59,7 +65,7 @@ export async function GET(
           break;
         }
 
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => setTimeout(r, 250));
       }
 
       if (!cancelled) {
@@ -80,6 +86,7 @@ export async function GET(
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     },
   });
 }

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { hashPassword, slugifyWorkspaceName } from "@/lib/auth/crypto";
-import { createLocalSessionCookie, setActiveWorkspaceCookie } from "@/lib/auth/session";
+import {
+  createLocalSessionCookie,
+  setActiveWorkspaceCookie,
+  setSupabaseSessionCookie,
+} from "@/lib/auth/session";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
@@ -14,15 +19,11 @@ const SignupSchema = z.object({
 
 export async function POST(req: Request) {
   const ip = req.headers.get("x-forwarded-for") ?? "local";
-  const rl = checkRateLimit(`signup:${ip}`, 15, 60_000);
+  const rl = await checkRateLimit(`signup:${ip}`, 15, 60_000);
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-  }
-
-  if (isSupabaseConfigured()) {
     return NextResponse.json(
-      { error: "Use Supabase client signUp when Supabase Auth is configured." },
-      { status: 400 }
+      { error: "Too many requests" },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
     );
   }
 
@@ -37,6 +38,85 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
+
+  if (isSupabaseConfigured()) {
+    const adminClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+    const anonClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+
+    const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
+      email: body.email.toLowerCase().trim(),
+      password: body.password,
+      email_confirm: true,
+      user_metadata: { full_name: body.name.trim() },
+    });
+    if (createErr || !created.user) {
+      const status = createErr?.message.toLowerCase().includes("already") ? 409 : 400;
+      return NextResponse.json(
+        { error: createErr?.message ?? "Supabase signup failed." },
+        { status }
+      );
+    }
+
+    const user = await db.createUser({
+      id: created.user.id,
+      email: body.email,
+      name: body.name,
+      password_hash: null,
+      auth_provider: "supabase_email",
+    });
+
+    const { data: signedIn, error: signInErr } = await anonClient.auth.signInWithPassword({
+      email: body.email.toLowerCase().trim(),
+      password: body.password,
+    });
+    if (signInErr || !signedIn.session) {
+      return NextResponse.json(
+        { error: signInErr?.message ?? "Account created, please sign in." },
+        { status: 201 }
+      );
+    }
+
+    await setSupabaseSessionCookie(
+      signedIn.session.access_token,
+      signedIn.session.expires_in ?? 3600
+    );
+
+    let workspace = null;
+    if (body.workspaceName) {
+      workspace = await db.createWorkspace({
+        name: body.workspaceName,
+        slug: slugifyWorkspaceName(body.workspaceName),
+        owner_id: user.id,
+      });
+      await setActiveWorkspaceCookie(workspace.id);
+      await db.createAuditLog({
+        workspace_id: workspace.id,
+        user_id: user.id,
+        action: "workspace.created",
+        resource_type: "workspace",
+        resource_id: workspace.id,
+        ip_address: ip,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        user: { id: user.id, email: user.email, name: user.name },
+        workspace,
+        token: signedIn.session.access_token,
+      },
+      { status: 201 }
+    );
+  }
+
   const existing = await db.getUserByEmail(body.email);
   if (existing) {
     return NextResponse.json(

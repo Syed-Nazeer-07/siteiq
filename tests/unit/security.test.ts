@@ -4,6 +4,12 @@ import {
   checkDestructiveInstruction,
 } from "@/lib/security/action-guard";
 import { sanitizeCsvCell, toSafeCsv } from "@/lib/security/csv-safe";
+import {
+  getCredentialsEncryptionKeyMaterial,
+  getSessionSecret,
+  isWeakOrPlaceholderSecret,
+  resetCachedLocalSecretsForTests,
+} from "@/lib/security/env";
 import { sanitizeUntrustedWebContent } from "@/lib/security/prompt-defense";
 import { decryptSecretJson, encryptSecretJson, redactSecrets } from "@/lib/security/redactor";
 import { isPrivateOrReservedIp, validateUrlSyntax } from "@/lib/security/url-validator";
@@ -34,6 +40,33 @@ describe("Security Controls", () => {
     expect(isPrivateOrReservedIp("169.254.169.254")).toBe(true);
     expect(isPrivateOrReservedIp("8.8.8.8")).toBe(false);
     expect(validateUrlSyntax("https://example.com/pricing").valid).toBe(true);
+  });
+
+  it("enforces strong secrets in production and rejects placeholders", () => {
+    expect(isWeakOrPlaceholderSecret("short")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("replace-with-at-least-32-chars-random-hex-secret")).toBe(true);
+    expect(isWeakOrPlaceholderSecret("a".repeat(64))).toBe(false);
+
+    const prevEnv = { ...process.env };
+    try {
+      resetCachedLocalSecretsForTests();
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      delete process.env.VITEST;
+      delete process.env.SITEIQ_EPHEMERAL_TEST_SECRETS;
+      delete process.env.SESSION_SECRET;
+      delete process.env.CREDENTIALS_ENCRYPTION_KEY;
+
+      expect(() => getSessionSecret()).toThrow(/SESSION_SECRET/);
+      expect(() => getCredentialsEncryptionKeyMaterial()).toThrow(/CREDENTIALS_ENCRYPTION_KEY/);
+
+      process.env.SESSION_SECRET = "b".repeat(64);
+      process.env.CREDENTIALS_ENCRYPTION_KEY = "c".repeat(64);
+      expect(getSessionSecret()).toBe("b".repeat(64));
+      expect(getCredentialsEncryptionKeyMaterial()).toBe("c".repeat(64));
+    } finally {
+      process.env = prevEnv;
+      resetCachedLocalSecretsForTests();
+    }
   });
 
   it("blocks destructive automated actions", () => {
@@ -71,7 +104,7 @@ describe("Security Controls", () => {
   it("neutralizes CSV formula injection", () => {
     expect(sanitizeCsvCell("=CMD('calc')")).toBe("'=CMD('calc')");
     expect(sanitizeCsvCell("+SUM(A1:A2)")).toBe("'+SUM(A1:A2)");
-    const csv = toSafeCsv(["Title"], [["=HYPERLINK(\"http://evil\")"]]);
+    const csv = toSafeCsv(["Title"], [['=HYPERLINK("http://evil")']]);
     expect(csv).toContain("'=HYPERLINK");
   });
 });

@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getActiveAiProvider } from "@/lib/ai";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/monitoring/notifier";
+import {
+  assertSecureProductionConfig,
+  isWeakOrPlaceholderSecret,
+} from "@/lib/security/env";
+import { getRateLimiterBackend } from "@/lib/security/rate-limit";
 import { getStorageMode } from "@/lib/storage";
 
 export async function GET() {
@@ -11,6 +16,10 @@ export async function GET() {
   const activeWorkers = heartbeats.filter(
     (w) => now - new Date(w.last_seen_at).getTime() < 20_000
   );
+  const secConfig = assertSecureProductionConfig();
+  const secretsPresent =
+    !isWeakOrPlaceholderSecret(process.env.SESSION_SECRET) &&
+    !isWeakOrPlaceholderSecret(process.env.CREDENTIALS_ENCRYPTION_KEY);
 
   return NextResponse.json({
     ok: true,
@@ -18,9 +27,13 @@ export async function GET() {
     databaseMode: db.mode,
     authMode: isSupabaseConfigured() ? "supabase" : "local",
     storageMode: getStorageMode(),
+    rateLimiterBackend: getRateLimiterBackend(),
     aiProvider: getActiveAiProvider(),
     browserProvider: process.env.SITEIQ_BROWSER_PROVIDER ?? "playwright",
     emailConfigured: isEmailConfigured(),
+    googleOAuthEnabled: isSupabaseConfigured(),
+    secureSecretsConfigured: secretsPresent,
+    productionHardened: secConfig.ok,
     workerOnline: activeWorkers.length > 0,
     workers: activeWorkers,
   });

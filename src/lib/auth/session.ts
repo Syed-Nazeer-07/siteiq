@@ -45,6 +45,23 @@ export async function createLocalSessionCookie(
   return { token, expiresAt };
 }
 
+export async function setSupabaseSessionCookie(
+  accessToken: string,
+  expiresInSeconds = 3600
+): Promise<void> {
+  const cookieStore = await cookies();
+  const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
+  cookieStore.set(SESSION_COOKIE_NAME, accessToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure:
+      process.env.NODE_ENV === "production" &&
+      (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://"),
+    expires: expiresAt,
+  });
+}
+
 export async function setActiveWorkspaceCookie(workspaceId: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set(WORKSPACE_COOKIE_NAME, workspaceId, {

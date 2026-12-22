@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
+import { getSessionSecret } from "@/lib/security/env";
 
 const scryptAsync = promisify(crypto.scrypt);
 
@@ -26,7 +27,7 @@ export function generateSessionToken(): string {
 }
 
 export function hashToken(token: string): string {
-  const secret = process.env.SESSION_SECRET || "siteiq-dev-session-secret";
+  const secret = getSessionSecret();
   return crypto.createHmac("sha256", secret).update(token).digest("hex");
 }
 

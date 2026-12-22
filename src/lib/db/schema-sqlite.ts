@@ -131,6 +131,11 @@ CREATE TABLE IF NOT EXISTS test_runs (
   control_signal TEXT NOT NULL DEFAULT 'none' CHECK (control_signal IN ('none', 'pause', 'resume', 'stop')),
   current_action TEXT NOT NULL DEFAULT 'Queued for worker',
   provider TEXT NOT NULL DEFAULT 'playwright',
+  worker_id TEXT,
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  max_retries INTEGER NOT NULL DEFAULT 1,
+  timeout_ms INTEGER NOT NULL DEFAULT 120000,
+  lease_expires_at TEXT,
   health_score INTEGER,
   summary TEXT,
   ai_analysis_json TEXT,
@@ -252,6 +257,9 @@ CREATE TABLE IF NOT EXISTS website_snapshots (
   announcements_json TEXT NOT NULL DEFAULT '[]',
   tech_stack_json TEXT NOT NULL DEFAULT '[]',
   screenshot_id TEXT REFERENCES screenshots(id) ON DELETE SET NULL,
+  worker_id TEXT,
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  lease_expires_at TEXT,
   captured_at TEXT NOT NULL
 );
 
@@ -338,6 +346,12 @@ CREATE TABLE IF NOT EXISTS worker_heartbeats (
   metadata_json TEXT NOT NULL DEFAULT '{}'
 );
 
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  window_start TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 1
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_workspace_members_user ON workspace_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_projects_workspace ON projects(workspace_id);
@@ -356,4 +370,9 @@ CREATE INDEX IF NOT EXISTS idx_competitor_changes_competitor ON competitor_chang
 CREATE INDEX IF NOT EXISTS idx_reports_workspace ON reports(workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_workspace_unread ON notifications(workspace_id, is_read, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_workspace ON audit_logs(workspace_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_findings_workspace_status_created ON findings(workspace_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_test_runs_website_status_created ON test_runs(workspace_id, website_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_test_runs_lease ON test_runs(status, lease_expires_at);
+CREATE INDEX IF NOT EXISTS idx_screenshots_workspace_run ON screenshots(workspace_id, run_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_test_cases_suite_order ON test_cases(workspace_id, suite_id, order_index ASC);
 `;

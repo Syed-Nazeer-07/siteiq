@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Pause, Play, Radio, Square, Terminal } from "lucide-react";
+import { CheckCircle2, Clock, Lock, Pause, Play, Radio, Square, Terminal } from "lucide-react";
 import { Button, EmptyState, Panel, StatusBadge } from "@/components/ui/primitives";
 import type {
   ExecutionStepRecord,
@@ -17,54 +17,86 @@ interface StreamPayload {
   screenshots: ScreenshotRecord[];
 }
 
-export function LiveExecutionViewer({ runId }: { runId: string }) {
-  const [data, setData] = useState<StreamPayload | null>(null);
+export function LiveExecutionViewer({
+  runId,
+  initialData,
+}: {
+  runId: string;
+  initialData?: StreamPayload | null;
+}) {
+  const [data, setData] = useState<StreamPayload | null>(initialData ?? null);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [controlPending, setControlPending] = useState<string | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let closed = false;
-    let es: EventSource | null = null;
 
-    const fetchInitial = async () => {
-      try {
-        const res = await fetch(`/api/runs/${runId}`);
-        if (!res.ok) {
-          setError("Could not load test run.");
-          return;
-        }
-        const json = (await res.json()) as StreamPayload;
-        if (!closed) setData(json);
-      } catch {
-        if (!closed) setError("Network error loading test run.");
-      }
-    };
+    if (!initialData) {
+      fetch(`/api/runs/${runId}`)
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Could not load test run.");
+          return (await res.json()) as StreamPayload;
+        })
+        .then((json) => {
+          if (!closed) setData(json);
+        })
+        .catch((e) => {
+          if (!closed) setError(e instanceof Error ? e.message : "Network error loading test run.");
+        });
+    }
 
-    void fetchInitial();
-
-    es = new EventSource(`/api/runs/${runId}/stream`);
+    const es = new EventSource(`/api/runs/${runId}/stream`);
     es.addEventListener("snapshot", (ev) => {
       try {
         const parsed = JSON.parse((ev as MessageEvent).data) as StreamPayload;
-        if (!closed) setData(parsed);
+        if (!closed) {
+          setData(parsed);
+          setControlPending(null);
+        }
       } catch {
-        // ignore parse error
+        // Ignore malformed SSE JSON frame
       }
     });
     es.addEventListener("done", () => {
-      es?.close();
+      es.close();
+      setControlPending(null);
     });
-    es.onerror = () => {
-      // EventSource naturally closes when stream ends
-    };
 
     return () => {
       closed = true;
-      es?.close();
+      es.close();
     };
-  }, [runId]);
+  }, [runId, initialData]);
+
+  useEffect(() => {
+    if (!data?.run) return;
+    const { started_at, completed_at, created_at } = data.run;
+    const baseMs = new Date(started_at ?? created_at).getTime();
+    if (completed_at) {
+      const endMs = new Date(completed_at).getTime();
+      const timer = setTimeout(
+        () => setElapsedSeconds(Math.max(0, Math.round((endMs - baseMs) / 1000))),
+        0
+      );
+      return () => clearTimeout(timer);
+    }
+
+    const update = () => {
+      setElapsedSeconds(Math.max(0, Math.round((Date.now() - baseMs) / 1000)));
+    };
+    const init = setTimeout(update, 0);
+    const interval = setInterval(update, 1000);
+    return () => {
+      clearTimeout(init);
+      clearInterval(interval);
+    };
+  }, [data?.run]);
 
   const sendControl = async (signal: "pause" | "resume" | "stop") => {
+    setControlPending(signal);
     await fetch(`/api/runs/${runId}/control`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -86,24 +118,28 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
 
   const { run, steps, findings, screenshots } = data;
   const isActive = run.status === "queued" || run.status === "running" || run.status === "paused";
-  const selectedStep =
-    steps.find((s) => s.id === selectedStepId) ??
-    [...steps].reverse().find((s) => s.screenshot_id) ??
-    steps[steps.length - 1] ??
-    null;
+  const latestWithScreenshot = [...steps].reverse().find((s) => s.screenshot_id);
+  const selectedStep = autoFollow
+    ? latestWithScreenshot ?? steps[steps.length - 1] ?? null
+    : steps.find((s) => s.id === selectedStepId) ??
+      latestWithScreenshot ??
+      steps[steps.length - 1] ??
+      null;
 
   const activeScreenshotId =
     selectedStep?.screenshot_id ?? screenshots[screenshots.length - 1]?.id ?? null;
 
   const failureScreenshots = screenshots.filter((s) => s.is_failure);
+  const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+  const secs = String(elapsedSeconds % 60).padStart(2, "0");
 
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
-            <Radio className="h-4 w-4 text-[var(--accent)]" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Radio className={`h-4 w-4 ${isActive ? "animate-pulse text-[var(--accent)]" : "text-[var(--text-subtle)]"}`} />
             <h1 className="text-xl font-semibold tracking-tight">Live Execution Monitor</h1>
             <StatusBadge status={run.status} />
             {run.health_score !== null && (
@@ -111,29 +147,48 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
                 {run.health_score}/100
               </span>
             )}
+            <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+              <Clock className="h-3 w-3" />
+              {mins}:{secs}
+            </span>
           </div>
           <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
-            {run.target_url} · Mode: {run.mode} · Provider: {run.provider} · Screenshot-based SSE monitoring
+            {run.target_url} · Mode: {run.mode} · Provider: {run.provider} · Attempt{" "}
+            {Math.max(1, run.attempt_count)}/{run.max_retries + 1} · Screenshot-based SSE monitoring
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {run.status === "running" && (
-            <Button size="sm" variant="secondary" onClick={() => sendControl("pause")}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={controlPending !== null}
+              onClick={() => sendControl("pause")}
+            >
               <Pause className="h-3.5 w-3.5" />
-              Pause
+              {controlPending === "pause" ? "Pausing..." : "Pause"}
             </Button>
           )}
           {run.status === "paused" && (
-            <Button size="sm" onClick={() => sendControl("resume")}>
+            <Button
+              size="sm"
+              disabled={controlPending !== null}
+              onClick={() => sendControl("resume")}
+            >
               <Play className="h-3.5 w-3.5" />
-              Resume
+              {controlPending === "resume" ? "Resuming..." : "Resume"}
             </Button>
           )}
           {isActive && (
-            <Button size="sm" variant="danger" onClick={() => sendControl("stop")}>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={controlPending !== null}
+              onClick={() => sendControl("stop")}
+            >
               <Square className="h-3.5 w-3.5" />
-              Stop
+              {controlPending === "stop" ? "Stopping..." : "Stop"}
             </Button>
           )}
         </div>
@@ -142,18 +197,35 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
       {/* Current Action Banner */}
       <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
         <div className="flex items-center gap-2.5">
-          <Terminal className="h-4 w-4 text-[var(--accent)]" />
+          {isActive ? (
+            <Terminal className="h-4 w-4 text-[var(--accent)]" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
+          )}
           <span className="font-medium">Current Action:</span>
           <span className="font-mono text-[var(--text-muted)]">{run.current_action}</span>
         </div>
-        <div className="font-mono text-[11px] text-[var(--text-subtle)]">
-          {steps.length} step(s) · {findings.length} finding(s) · {screenshots.length} screenshot(s)
+        <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-subtle)]">
+          <span>
+            {steps.length} step(s) · {findings.length} finding(s) · {screenshots.length} frame(s)
+          </span>
+          <button
+            type="button"
+            onClick={() => setAutoFollow((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 ${
+              autoFollow
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "border-[var(--border)] text-[var(--text-muted)]"
+            }`}
+          >
+            <Lock className="h-2.5 w-2.5" />
+            {autoFollow ? "Auto-follow On" : "Manual Frame"}
+          </button>
         </div>
       </Panel>
 
       {/* Main Split: Screenshot Viewport + Step Timeline */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Real Screenshot Viewport */}
         <Panel className="overflow-hidden lg:col-span-8">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5 text-xs">
             <span className="font-mono text-[var(--text-muted)]">
@@ -168,13 +240,13 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
             )}
           </div>
 
-          <div className="relative flex min-h-[360px] items-center justify-center bg-[var(--bg-subtle)] p-3">
+          <div className="relative flex min-h-[380px] items-center justify-center bg-[var(--bg-subtle)] p-3">
             {activeScreenshotId ? (
               <div className="relative inline-block max-w-full overflow-hidden rounded border border-[var(--border)]">
                 <img
                   src={`/api/screenshots/${activeScreenshotId}`}
                   alt={selectedStep?.action ?? "Execution viewport"}
-                  className="block max-h-[540px] w-auto object-contain"
+                  className="block max-h-[560px] w-auto object-contain"
                 />
                 {selectedStep?.cursor_x !== null &&
                   selectedStep?.cursor_y !== null &&
@@ -193,7 +265,7 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
                       }}
                       title="Actual element bounding-box center"
                     >
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--accent)]/90 text-[11px] font-bold text-white shadow">
+                      <span className="relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--accent)]/90 text-[11px] font-bold text-white shadow">
                         +
                       </span>
                     </div>
@@ -209,12 +281,11 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
           </div>
         </Panel>
 
-        {/* Step-by-Step Timeline & Logs */}
         <Panel className="flex flex-col lg:col-span-4">
           <div className="border-b border-[var(--border)] px-4 py-2.5 text-xs font-semibold">
             Execution Timeline
           </div>
-          <div className="max-h-[560px] divide-y divide-[var(--border)] overflow-y-auto">
+          <div className="max-h-[580px] divide-y divide-[var(--border)] overflow-y-auto">
             {steps.length === 0 ? (
               <div className="p-4 text-xs text-[var(--text-muted)]">
                 Queued for execution. Waiting for worker pickup...
@@ -224,7 +295,10 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
                 <button
                   key={step.id}
                   type="button"
-                  onClick={() => setSelectedStepId(step.id)}
+                  onClick={() => {
+                    setAutoFollow(false);
+                    setSelectedStepId(step.id);
+                  }}
                   className={`w-full px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] ${
                     selectedStep?.id === step.id ? "bg-[var(--accent-soft)]" : ""
                   }`}
@@ -240,7 +314,7 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
                   </div>
                   <div className="mt-1 font-mono text-[10px] text-[var(--text-subtle)]">
                     {step.duration_ms}ms
-                    {step.screenshot_id ? " · screenshot attached" : ""}
+                    {step.screenshot_id ? " · frame attached" : ""}
                   </div>
                 </button>
               ))
@@ -249,7 +323,6 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
         </Panel>
       </div>
 
-      {/* Run Summary & Findings */}
       {run.summary && (
         <Panel className="p-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)]">
@@ -291,7 +364,6 @@ export function LiveExecutionViewer({ runId }: { runId: string }) {
         </Panel>
       )}
 
-      {/* Findings List */}
       <Panel>
         <div className="border-b border-[var(--border)] px-4 py-3 text-sm font-semibold">
           Findings ({findings.length})

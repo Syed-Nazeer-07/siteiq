@@ -12,11 +12,17 @@ export async function POST(
   if (!guard.ok) return guard.response;
   const { id } = await context.params;
 
-  const rl = checkRateLimit(`snap:${guard.workspaceId}`, 25, 60_000);
+  const rl = await checkRateLimit(`snap:${guard.workspaceId}`, 25, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: `Rate limit exceeded. Retry after ${rl.retryAfterSeconds}s.` },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rl.retryAfterSeconds),
+          "X-RateLimit-Remaining": "0",
+        },
+      }
     );
   }
 

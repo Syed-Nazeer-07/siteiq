@@ -10,7 +10,7 @@ import { SqliteSiteIQDatabase } from "@/lib/db/sqlite-adapter";
 import type { ReportRecord, WebsiteSnapshotRecord } from "@/lib/db/types";
 import { generateReportPdfBuffer } from "@/lib/reports/pdf-generator";
 
-describe("Core Engine & Tenant Isolation", () => {
+describe("Core Engine, Rate Limiter, Crash Recovery & Tenant Isolation", () => {
   it("compiles natural-language pricing/signup/validation instructions", () => {
     const res = compileNaturalLanguageTest(
       "Open my website, navigate to the pricing page, verify that the signup button works, and check whether the registration form validates invalid email addresses.",
@@ -60,8 +60,20 @@ describe("Core Engine & Tenant Isolation", () => {
       captured_at: new Date().toISOString(),
     });
 
-    const snap1 = makeSnap("s1", "$79/mo", [{ text: "Pricing", href: "/pricing" }], n1.normalizedText, n1.normalizedHash);
-    const snap1b = makeSnap("s1", "$79/mo", [{ text: "Pricing", href: "/pricing" }], n1b.normalizedText, n1b.normalizedHash);
+    const snap1 = makeSnap(
+      "s1",
+      "$79/mo",
+      [{ text: "Pricing", href: "/pricing" }],
+      n1.normalizedText,
+      n1.normalizedHash
+    );
+    const snap1b = makeSnap(
+      "s1",
+      "$79/mo",
+      [{ text: "Pricing", href: "/pricing" }],
+      n1b.normalizedText,
+      n1b.normalizedHash
+    );
     expect(compareSnapshots(snap1, snap1b).hasMeaningfulChanges).toBe(false);
 
     const n2 = normalizePageText("SiteIQ Pro Plan $99/mo\nEnterprise AI Copilot");
@@ -79,9 +91,10 @@ describe("Core Engine & Tenant Isolation", () => {
     expect(diff.hasMeaningfulChanges).toBe(true);
     expect(diff.changes.map((c) => c.category)).toContain("pricing");
     expect(diff.changes.map((c) => c.category)).toContain("navigation");
+    expect(diff.pricingComparison.find((p) => p.plan === "pro")?.status).toBe("updated");
   });
 
-  it("enforces password scrypt hashing and SQLite workspace tenant isolation", async () => {
+  it("enforces scrypt hashing, tenant isolation, batch queries, atomic rate limits, and crash recovery", async () => {
     const hash = await hashPassword("StrongPassword123!");
     expect(await verifyPassword("StrongPassword123!", hash)).toBe(true);
     expect(await verifyPassword("WrongPassword", hash)).toBe(false);
@@ -89,20 +102,82 @@ describe("Core Engine & Tenant Isolation", () => {
     const tmpDb = path.join(os.tmpdir(), `siteiq-test-${Date.now()}.db`);
     const db = new SqliteSiteIQDatabase(tmpDb);
 
-    const userA = await db.createUser({ email: "a@test.local", name: "User A", password_hash: hash });
-    const userB = await db.createUser({ email: "b@test.local", name: "User B", password_hash: hash });
-    const wsA = await db.createWorkspace({ name: "WS A", slug: "ws-a-" + Date.now(), owner_id: userA.id });
-    const wsB = await db.createWorkspace({ name: "WS B", slug: "ws-b-" + Date.now(), owner_id: userB.id });
+    try {
+      const userA = await db.createUser({ email: "a@test.local", name: "User A", password_hash: hash });
+      const userB = await db.createUser({ email: "b@test.local", name: "User B", password_hash: hash });
+      const wsA = await db.createWorkspace({ name: "WS A", slug: "ws-a-" + Date.now(), owner_id: userA.id });
+      const wsB = await db.createWorkspace({ name: "WS B", slug: "ws-b-" + Date.now(), owner_id: userB.id });
 
-    const projA = await db.createProject({ workspace_id: wsA.id, name: "Secret Project A" });
-    expect(await db.getProject(wsA.id, projA.id)).not.toBeNull();
-    expect(await db.getProject(wsB.id, projA.id)).toBeNull();
-    expect(await db.getWorkspaceMembership(wsA.id, userB.id)).toBeNull();
+      const projA = await db.createProject({ workspace_id: wsA.id, name: "Secret Project A" });
+      expect(await db.getProject(wsA.id, projA.id)).not.toBeNull();
+      expect(await db.getProject(wsB.id, projA.id)).toBeNull();
+      expect(await db.getWorkspaceMembership(wsA.id, userB.id)).toBeNull();
 
-    db.close();
-    fs.rmSync(tmpDb, { force: true });
-    fs.rmSync(`${tmpDb}-wal`, { force: true });
-    fs.rmSync(`${tmpDb}-shm`, { force: true });
+      const site = await db.createWebsite({
+        workspace_id: wsA.id,
+        project_id: projA.id,
+        name: "Site",
+        url: "https://example.com",
+        is_authorized: true,
+        ownership_confirmed: true,
+      });
+
+      const suite1 = await db.createTestSuite({
+        workspace_id: wsA.id,
+        project_id: projA.id,
+        website_id: site.id,
+        name: "Suite 1",
+        mode: "custom",
+      });
+      await db.createTestCase({
+        workspace_id: wsA.id,
+        suite_id: suite1.id,
+        name: "Case 1",
+        instruction: "Open homepage",
+      });
+      const batchCases = await db.listTestCasesForSuites(wsA.id, [suite1.id]);
+      expect(batchCases.get(suite1.id)?.length).toBe(1);
+
+      // Atomic DB-backed rate limit
+      const rl1 = await db.checkDbRateLimit("unit:key", 2, 60_000);
+      const rl2 = await db.checkDbRateLimit("unit:key", 2, 60_000);
+      const rl3 = await db.checkDbRateLimit("unit:key", 2, 60_000);
+      expect(rl1.allowed).toBe(true);
+      expect(rl2.allowed).toBe(true);
+      expect(rl3.allowed).toBe(false);
+      expect(rl3.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+
+      // Worker crash recovery & retry limit
+      const run = await db.createTestRun({
+        workspace_id: wsA.id,
+        project_id: projA.id,
+        website_id: site.id,
+        mode: "auto",
+        target_url: site.url,
+        max_retries: 1,
+      });
+      await db.claimNextQueuedTestRun("worker-crashed", 60);
+      await db.updateTestRun(run.id, {
+        lease_expires_at: new Date(Date.now() - 60_000).toISOString(),
+      });
+      const rec1 = await db.recoverStaleRuns();
+      expect(rec1.requeued).toBe(1);
+      expect((await db.getTestRun(wsA.id, run.id))?.status).toBe("queued");
+
+      // Exhaust retry budget -> second crash transitions to failed
+      await db.claimNextQueuedTestRun("worker-crashed-2", 60);
+      await db.updateTestRun(run.id, {
+        lease_expires_at: new Date(Date.now() - 60_000).toISOString(),
+      });
+      const rec2 = await db.recoverStaleRuns();
+      expect(rec2.failed).toBe(1);
+      expect((await db.getTestRun(wsA.id, run.id))?.status).toBe("failed");
+    } finally {
+      db.close();
+      fs.rmSync(tmpDb, { force: true });
+      fs.rmSync(`${tmpDb}-wal`, { force: true });
+      fs.rmSync(`${tmpDb}-shm`, { force: true });
+    }
   });
 
   it("generates a valid PDF report buffer", async () => {

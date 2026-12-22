@@ -196,6 +196,11 @@ function mapTestRun(row: Record<string, unknown>): TestRunRecord {
     control_signal: String(row.control_signal ?? "none") as ControlSignal,
     current_action: String(row.current_action ?? ""),
     provider: String(row.provider ?? "playwright"),
+    worker_id: row.worker_id ? String(row.worker_id) : null,
+    attempt_count: Number(row.attempt_count ?? 0),
+    max_retries: Number(row.max_retries ?? 1),
+    timeout_ms: Number(row.timeout_ms ?? 120000),
+    lease_expires_at: row.lease_expires_at ? String(row.lease_expires_at) : null,
     health_score: row.health_score !== null && row.health_score !== undefined ? Number(row.health_score) : null,
     summary: row.summary ? String(row.summary) : null,
     ai_analysis_json: row.ai_analysis_json ? parseJson<Record<string, unknown>>(row.ai_analysis_json, {}) : null,
@@ -412,6 +417,21 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     const DatabaseSync = loadSqliteConstructor();
     this.db = new DatabaseSync(targetPath);
     this.db.exec(SQLITE_SCHEMA_SQL);
+    this.ensureColumn("test_runs", "worker_id", "TEXT");
+    this.ensureColumn("test_runs", "attempt_count", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("test_runs", "max_retries", "INTEGER NOT NULL DEFAULT 1");
+    this.ensureColumn("test_runs", "timeout_ms", "INTEGER NOT NULL DEFAULT 120000");
+    this.ensureColumn("test_runs", "lease_expires_at", "TEXT");
+    this.ensureColumn("website_snapshots", "worker_id", "TEXT");
+    this.ensureColumn("website_snapshots", "attempt_count", "INTEGER NOT NULL DEFAULT 0");
+    this.ensureColumn("website_snapshots", "lease_expires_at", "TEXT");
+  }
+
+  private ensureColumn(table: string, column: string, definition: string): void {
+    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all();
+    if (!cols.some((c) => String(c.name) === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 
   close(): void {
@@ -975,6 +995,27 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     return rows.map(mapTestCase);
   }
 
+  async listTestCasesForSuites(
+    workspaceId: string,
+    suiteIds: string[]
+  ): Promise<Map<string, TestCaseRecord[]>> {
+    const out = new Map<string, TestCaseRecord[]>();
+    if (suiteIds.length === 0) return out;
+    const placeholders = suiteIds.map(() => "?").join(", ");
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM test_cases WHERE workspace_id = ? AND suite_id IN (${placeholders}) ORDER BY order_index ASC, created_at ASC`
+      )
+      .all(workspaceId, ...suiteIds);
+    for (const r of rows) {
+      const tc = mapTestCase(r);
+      const list = out.get(tc.suite_id) ?? [];
+      list.push(tc);
+      out.set(tc.suite_id, list);
+    }
+    return out;
+  }
+
   async deleteTestCase(workspaceId: string, id: string): Promise<boolean> {
     const res = this.db
       .prepare("DELETE FROM test_cases WHERE workspace_id = ? AND id = ?")
@@ -993,13 +1034,15 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     target_url: string;
     provider?: string;
     regression_from_run_id?: string | null;
+    max_retries?: number;
+    timeout_ms?: number;
   }): Promise<TestRunRecord> {
     const id = uuid();
     const ts = nowIso();
     this.db
       .prepare(
-        `INSERT INTO test_runs (id, workspace_id, project_id, website_id, suite_id, triggered_by, mode, nl_prompt, target_url, status, control_signal, current_action, provider, regression_from_run_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 'none', 'Queued for worker', ?, ?, ?)`
+        `INSERT INTO test_runs (id, workspace_id, project_id, website_id, suite_id, triggered_by, mode, nl_prompt, target_url, status, control_signal, current_action, provider, max_retries, timeout_ms, regression_from_run_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 'none', 'Queued for worker', ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -1012,6 +1055,8 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
         input.nl_prompt ?? null,
         input.target_url,
         input.provider ?? "playwright",
+        input.max_retries ?? 1,
+        input.timeout_ms ?? Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120000),
         input.regression_from_run_id ?? null,
         ts
       );
@@ -1076,7 +1121,10 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     return row ? mapTestRun(row) : null;
   }
 
-  async claimNextQueuedTestRun(): Promise<TestRunRecord | null> {
+  async claimNextQueuedTestRun(
+    workerId = "local-worker",
+    leaseSeconds = 60
+  ): Promise<TestRunRecord | null> {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const row = this.db
@@ -1088,13 +1136,19 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
       }
       const id = String(row.id);
       const ts = nowIso();
+      const leaseExpires = new Date(Date.now() + leaseSeconds * 1000).toISOString();
       this.db
         .prepare(
           `UPDATE test_runs
-           SET status = 'running', current_action = 'Initializing isolated browser session', started_at = ?
+           SET status = 'running',
+               worker_id = ?,
+               attempt_count = attempt_count + 1,
+               current_action = 'Initializing isolated browser session',
+               started_at = COALESCE(started_at, ?),
+               lease_expires_at = ?
            WHERE id = ? AND status = 'queued'`
         )
-        .run(ts, id);
+        .run(workerId, ts, leaseExpires, id);
       const updated = this.db.prepare("SELECT * FROM test_runs WHERE id = ?").get(id);
       this.db.exec("COMMIT");
       return updated ? mapTestRun(updated) : null;
@@ -1102,6 +1156,73 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
       this.db.exec("ROLLBACK");
       throw err;
     }
+  }
+
+  async renewRunLease(runId: string, leaseSeconds = 60): Promise<void> {
+    const leaseExpires = new Date(Date.now() + leaseSeconds * 1000).toISOString();
+    this.db
+      .prepare(
+        `UPDATE test_runs SET lease_expires_at = ? WHERE id = ? AND status IN ('running', 'paused')`
+      )
+      .run(leaseExpires, runId);
+  }
+
+  async recoverStaleRuns(): Promise<{ requeued: number; failed: number }> {
+    const now = nowIso();
+    const stale = this.db
+      .prepare(
+        `SELECT * FROM test_runs
+         WHERE status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?`
+      )
+      .all(now);
+    let requeued = 0;
+    let failed = 0;
+    for (const r of stale) {
+      const run = mapTestRun(r);
+      if (run.attempt_count <= run.max_retries) {
+        this.db
+          .prepare(
+            `UPDATE test_runs
+             SET status = 'queued',
+                 worker_id = NULL,
+                 lease_expires_at = NULL,
+                 current_action = 'Recovered from expired worker lease — re-queued'
+             WHERE id = ? AND status = 'running'`
+          )
+          .run(run.id);
+        requeued += 1;
+      } else {
+        this.db
+          .prepare(
+            `UPDATE test_runs
+             SET status = 'failed',
+                 lease_expires_at = NULL,
+                 current_action = 'Execution failed after worker crash recovery limit',
+                 summary = 'Worker lease expired repeatedly and exceeded retry budget.',
+                 completed_at = ?
+             WHERE id = ? AND status = 'running'`
+          )
+          .run(now, run.id);
+        failed += 1;
+      }
+    }
+    return { requeued, failed };
+  }
+
+  async requeueRunForRetry(runId: string, reason: string): Promise<boolean> {
+    const run = await this.getTestRunByIdUnsafe(runId);
+    if (!run || run.attempt_count > run.max_retries) return false;
+    const res = this.db
+      .prepare(
+        `UPDATE test_runs
+         SET status = 'queued',
+             worker_id = NULL,
+             lease_expires_at = NULL,
+             current_action = ?
+         WHERE id = ?`
+      )
+      .run(`Retry scheduled (${run.attempt_count}/${run.max_retries + 1}): ${reason.slice(0, 120)}`, runId);
+    return res.changes > 0;
   }
 
   async updateTestRun(
@@ -1112,6 +1233,9 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
         | "status"
         | "control_signal"
         | "current_action"
+        | "worker_id"
+        | "attempt_count"
+        | "lease_expires_at"
         | "health_score"
         | "summary"
         | "ai_analysis_json"
@@ -1128,7 +1252,8 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     this.db
       .prepare(
         `UPDATE test_runs
-         SET status = ?, control_signal = ?, current_action = ?, health_score = ?, summary = ?,
+         SET status = ?, control_signal = ?, current_action = ?, worker_id = ?, attempt_count = ?, lease_expires_at = ?,
+             health_score = ?, summary = ?,
              ai_analysis_json = ?, metrics_json = ?, regression_from_run_id = ?, regression_detected = ?,
              started_at = ?, completed_at = ?
          WHERE id = ?`
@@ -1137,6 +1262,9 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
         patch.status ?? existing.status,
         patch.control_signal ?? existing.control_signal,
         patch.current_action ?? existing.current_action,
+        patch.worker_id !== undefined ? patch.worker_id : existing.worker_id,
+        patch.attempt_count ?? existing.attempt_count,
+        patch.lease_expires_at !== undefined ? patch.lease_expires_at : existing.lease_expires_at,
         patch.health_score !== undefined ? patch.health_score : existing.health_score,
         patch.summary !== undefined ? patch.summary : existing.summary,
         patch.ai_analysis_json !== undefined
@@ -1430,6 +1558,17 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     return rows.map(mapScreenshot);
   }
 
+  async listScreenshotsForRuns(workspaceId: string, runIds: string[]): Promise<ScreenshotRecord[]> {
+    if (runIds.length === 0) return [];
+    const placeholders = runIds.map(() => "?").join(", ");
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM screenshots WHERE workspace_id = ? AND run_id IN (${placeholders}) ORDER BY created_at ASC`
+      )
+      .all(workspaceId, ...runIds);
+    return rows.map(mapScreenshot);
+  }
+
   async createCompetitor(input: {
     workspace_id: string;
     project_id?: string | null;
@@ -1586,18 +1725,33 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     return rows.map(mapSnapshot);
   }
 
-  async claimNextQueuedSnapshot(): Promise<WebsiteSnapshotRecord | null> {
+  async claimNextQueuedSnapshot(
+    workerId = "local-worker",
+    leaseSeconds = 60
+  ): Promise<WebsiteSnapshotRecord | null> {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const row = this.db
-        .prepare("SELECT * FROM website_snapshots WHERE status = 'queued' ORDER BY captured_at ASC LIMIT 1")
+        .prepare(
+          "SELECT * FROM website_snapshots WHERE status = 'queued' AND worker_id IS NULL ORDER BY captured_at ASC LIMIT 1"
+        )
         .get();
       if (!row) {
         this.db.exec("COMMIT");
         return null;
       }
+      const id = String(row.id);
+      const leaseExpires = new Date(Date.now() + leaseSeconds * 1000).toISOString();
+      this.db
+        .prepare(
+          `UPDATE website_snapshots
+           SET worker_id = ?, attempt_count = attempt_count + 1, lease_expires_at = ?, title = 'Capturing snapshot...'
+           WHERE id = ? AND status = 'queued'`
+        )
+        .run(workerId, leaseExpires, id);
+      const updated = this.db.prepare("SELECT * FROM website_snapshots WHERE id = ?").get(id);
       this.db.exec("COMMIT");
-      return mapSnapshot(row);
+      return updated ? mapSnapshot(updated) : null;
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
@@ -2177,5 +2331,72 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
       total += r1.changes + r2.changes;
     }
     return total;
+  }
+
+  async checkDbRateLimit(
+    key: string,
+    maxRequests: number,
+    windowMs: number
+  ): Promise<{
+    allowed: boolean;
+    remaining: number;
+    retryAfterSeconds: number;
+    backend: "postgres" | "sqlite";
+  }> {
+    const nowMs = Date.now();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.db.prepare("SELECT * FROM rate_limits WHERE key = ?").get(key);
+      if (!row) {
+        this.db
+          .prepare("INSERT INTO rate_limits (key, window_start, count) VALUES (?, ?, 1)")
+          .run(key, new Date(nowMs).toISOString());
+        this.db.exec("COMMIT");
+        return {
+          allowed: true,
+          remaining: Math.max(0, maxRequests - 1),
+          retryAfterSeconds: 0,
+          backend: "sqlite",
+        };
+      }
+
+      const startMs = new Date(String(row.window_start)).getTime();
+      let count = Number(row.count ?? 0);
+      if (startMs + windowMs <= nowMs) {
+        this.db
+          .prepare("UPDATE rate_limits SET window_start = ?, count = 1 WHERE key = ?")
+          .run(new Date(nowMs).toISOString(), key);
+        this.db.exec("COMMIT");
+        return {
+          allowed: true,
+          remaining: Math.max(0, maxRequests - 1),
+          retryAfterSeconds: 0,
+          backend: "sqlite",
+        };
+      }
+
+      count += 1;
+      this.db.prepare("UPDATE rate_limits SET count = ? WHERE key = ?").run(count, key);
+      this.db.exec("COMMIT");
+
+      if (count > maxRequests) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((startMs + windowMs - nowMs) / 1000));
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds,
+          backend: "sqlite",
+        };
+      }
+      return {
+        allowed: true,
+        remaining: Math.max(0, maxRequests - count),
+        retryAfterSeconds: 0,
+        backend: "sqlite",
+      };
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
   }
 }

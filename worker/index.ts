@@ -1,15 +1,16 @@
 import crypto from "node:crypto";
 import { getBrowserProvider } from "../src/lib/browser";
 import { executeCompetitorSnapshotJob } from "../src/lib/competitors/runner";
-import { getDb } from "../src/lib/db";
+import { getDb, type TestRunRecord, type WebsiteSnapshotRecord } from "../src/lib/db";
 import { runMonitoringCheck } from "../src/lib/monitoring/checker";
 
 const WORKER_ID = `siteiq-worker-${crypto.randomBytes(3).toString("hex")}`;
-const POLL_MS = Math.max(500, Number(process.env.SITEIQ_WORKER_POLL_MS ?? 1200));
+const POLL_MS = Math.max(400, Number(process.env.SITEIQ_WORKER_POLL_MS ?? 1000));
 const MAX_CONCURRENT = Math.max(1, Number(process.env.SITEIQ_MAX_CONCURRENT_JOBS ?? 2));
+const LEASE_SECONDS = 60;
 
 let running = true;
-let activeJobs = 0;
+const inFlight = new Set<Promise<void>>();
 
 async function sendHeartbeat() {
   try {
@@ -18,12 +19,13 @@ async function sendHeartbeat() {
       worker_id: WORKER_ID,
       provider: process.env.SITEIQ_BROWSER_PROVIDER ?? "playwright",
       status: running ? "online" : "stopping",
-      active_jobs: activeJobs,
+      active_jobs: inFlight.size,
       metadata_json: {
         pid: process.pid,
         nodeVersion: process.version,
         platform: process.platform,
         arch: process.arch,
+        maxConcurrent: MAX_CONCURRENT,
       },
     });
   } catch (err) {
@@ -31,26 +33,36 @@ async function sendHeartbeat() {
   }
 }
 
-async function processNextRun(): Promise<boolean> {
-  if (activeJobs >= MAX_CONCURRENT) return false;
+async function runTestJob(run: TestRunRecord): Promise<void> {
   const db = getDb();
-  const run = await db.claimNextQueuedTestRun();
-  if (!run) return false;
+  const timeoutMs = Math.max(
+    5000,
+    run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120_000)
+  );
+  console.log(
+    `[worker] Claimed test_run ${run.id} (attempt ${run.attempt_count}/${
+      run.max_retries + 1
+    }, timeout=${timeoutMs}ms, mode=${run.mode}) -> ${run.target_url}`
+  );
 
-  activeJobs += 1;
-  void sendHeartbeat();
-  console.log(`[worker] Claimed test_run ${run.id} (${run.mode}) -> ${run.target_url}`);
+  const abortController = new AbortController();
+  const leaseTimer = setInterval(() => {
+    void db.renewRunLease(run.id, LEASE_SECONDS).catch(() => {});
+  }, 15_000);
+
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
 
   try {
     const website = await db.getWebsite(run.workspace_id, run.website_id);
     if (!website) {
       await db.updateTestRun(run.id, {
         status: "failed",
+        lease_expires_at: null,
         current_action: "Website record missing",
         summary: "Target website no longer exists in workspace.",
         completed_at: new Date().toISOString(),
       });
-      return true;
+      return;
     }
 
     const testCases = run.suite_id
@@ -58,46 +70,56 @@ async function processNextRun(): Promise<boolean> {
       : [];
 
     const provider = getBrowserProvider(run.provider);
-    const result = await provider.executeTestRun({
-      run,
-      website,
-      testCases,
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(() => {
+        abortController.abort();
+        reject(new Error(`Execution timeout exceeded (${timeoutMs}ms)`));
+      }, timeoutMs);
     });
+
+    const result = await Promise.race([
+      provider.executeTestRun({
+        run,
+        website,
+        testCases,
+        abortSignal: abortController.signal,
+      }),
+      timeoutPromise,
+    ]);
+
+    await db.updateTestRun(run.id, { lease_expires_at: null });
     console.log(
       `[worker] Finished test_run ${run.id}: status=${result.status} score=${result.healthScore}`
     );
   } catch (err) {
-    console.error(`[worker] Unhandled error in test_run ${run.id}:`, err);
+    const msg = err instanceof Error ? err.message : "Unhandled worker failure";
+    console.error(`[worker] Error in test_run ${run.id}:`, msg);
+
+    const latest = await db.getTestRunByIdUnsafe(run.id);
+    if (latest && latest.attempt_count <= latest.max_retries && !msg.includes("timeout")) {
+      const requeued = await db.requeueRunForRetry(run.id, msg);
+      if (requeued) {
+        console.log(`[worker] Re-queued test_run ${run.id} for automatic retry.`);
+        return;
+      }
+    }
+
     await db.updateTestRun(run.id, {
       status: "failed",
-      current_action: "Worker error",
-      summary: err instanceof Error ? err.message : "Unhandled worker failure",
+      lease_expires_at: null,
+      current_action: msg.includes("timeout") ? "Execution timed out" : "Worker error",
+      summary: msg,
       completed_at: new Date().toISOString(),
     });
   } finally {
-    activeJobs = Math.max(0, activeJobs - 1);
-    void sendHeartbeat();
+    clearInterval(leaseTimer);
+    if (timeoutHandle) clearTimeout(timeoutHandle);
   }
-  return true;
 }
 
-async function processNextSnapshot(): Promise<boolean> {
-  if (activeJobs >= MAX_CONCURRENT) return false;
+async function runSnapshotJob(snap: WebsiteSnapshotRecord): Promise<void> {
   const db = getDb();
-  const snap = await db.claimNextQueuedSnapshot();
-  if (!snap) return false;
-
-  // Mark as processing atomically so another loop won't pick it twice
-  const claimed = await db.updateWebsiteSnapshot(snap.id, {
-    captured_at: new Date().toISOString(),
-    title: "Capturing snapshot...",
-  });
-  if (!claimed) return false;
-
-  activeJobs += 1;
-  void sendHeartbeat();
   console.log(`[worker] Capturing competitor snapshot ${snap.id} -> ${snap.url}`);
-
   try {
     await executeCompetitorSnapshotJob(snap);
     console.log(`[worker] Finished snapshot ${snap.id}`);
@@ -107,29 +129,47 @@ async function processNextSnapshot(): Promise<boolean> {
       status: "failed",
       raw_text: err instanceof Error ? err.message : "Snapshot worker failure",
     });
-  } finally {
-    activeJobs = Math.max(0, activeJobs - 1);
-    void sendHeartbeat();
   }
-  return true;
 }
 
-async function processDueMonitors(): Promise<void> {
+function trackJob(promise: Promise<void>) {
+  const tracked = promise.finally(() => {
+    inFlight.delete(tracked);
+    void sendHeartbeat();
+  });
+  inFlight.add(tracked);
+  void sendHeartbeat();
+}
+
+async function recoverAndMonitorTick(tickCount: number): Promise<void> {
   const db = getDb();
-  const due = await db.listDueMonitoringConfigs(new Date().toISOString());
-  for (const cfg of due) {
-    if (!running) break;
-    try {
-      console.log(`[worker] Running due monitor ${cfg.id} (${cfg.check_type}): ${cfg.name}`);
-      await runMonitoringCheck(cfg);
-    } catch (err) {
-      console.error(`[worker] Monitor check failed ${cfg.id}:`, err);
+  if (tickCount === 1 || tickCount % 25 === 0) {
+    const rec = await db.recoverStaleRuns();
+    if (rec.requeued > 0 || rec.failed > 0) {
+      console.log(
+        `[worker] Crash recovery sweep: re-queued=${rec.requeued}, failed=${rec.failed}`
+      );
+    }
+  }
+
+  if (tickCount % 6 === 0) {
+    const due = await db.listDueMonitoringConfigs(new Date().toISOString());
+    for (const cfg of due) {
+      if (!running) break;
+      try {
+        console.log(`[worker] Running due monitor ${cfg.id} (${cfg.check_type}): ${cfg.name}`);
+        await runMonitoringCheck(cfg);
+      } catch (err) {
+        console.error(`[worker] Monitor check failed ${cfg.id}:`, err);
+      }
     }
   }
 }
 
 async function main() {
-  console.log(`[worker] SiteIQ browser worker started (${WORKER_ID}, poll=${POLL_MS}ms)`);
+  console.log(
+    `[worker] SiteIQ browser worker started (${WORKER_ID}, concurrency=${MAX_CONCURRENT}, poll=${POLL_MS}ms)`
+  );
   await sendHeartbeat();
 
   const heartbeatTimer = setInterval(() => {
@@ -145,13 +185,29 @@ async function main() {
   let tickCount = 0;
   while (running) {
     try {
-      const didRun = await processNextRun();
-      const didSnap = await processNextSnapshot();
       tickCount += 1;
-      if (tickCount % 5 === 0) {
-        await processDueMonitors();
+      await recoverAndMonitorTick(tickCount);
+
+      const db = getDb();
+      let claimedAny = false;
+
+      while (running && inFlight.size < MAX_CONCURRENT) {
+        const run = await db.claimNextQueuedTestRun(WORKER_ID, LEASE_SECONDS);
+        if (run) {
+          claimedAny = true;
+          trackJob(runTestJob(run));
+          continue;
+        }
+        const snap = await db.claimNextQueuedSnapshot(WORKER_ID, LEASE_SECONDS);
+        if (snap) {
+          claimedAny = true;
+          trackJob(runSnapshotJob(snap));
+          continue;
+        }
+        break;
       }
-      if (!didRun && !didSnap) {
+
+      if (!claimedAny || inFlight.size >= MAX_CONCURRENT) {
         await new Promise((r) => setTimeout(r, POLL_MS));
       }
     } catch (err) {
@@ -162,6 +218,12 @@ async function main() {
 
   clearInterval(heartbeatTimer);
   clearInterval(retentionTimer);
+  if (inFlight.size > 0) {
+    await Promise.race([
+      Promise.allSettled(Array.from(inFlight)),
+      new Promise((r) => setTimeout(r, 5000)),
+    ]);
+  }
   console.log("[worker] Shutdown complete.");
 }
 

@@ -418,6 +418,26 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     return (res.data ?? []) as TestCaseRecord[];
   }
 
+  async listTestCasesForSuites(
+    workspaceId: string,
+    suiteIds: string[]
+  ): Promise<Map<string, TestCaseRecord[]>> {
+    const out = new Map<string, TestCaseRecord[]>();
+    if (suiteIds.length === 0) return out;
+    const res = await this.client
+      .from("test_cases")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .in("suite_id", suiteIds)
+      .order("order_index", { ascending: true });
+    for (const tc of (res.data ?? []) as TestCaseRecord[]) {
+      const arr = out.get(tc.suite_id) ?? [];
+      arr.push(tc);
+      out.set(tc.suite_id, arr);
+    }
+    return out;
+  }
+
   async deleteTestCase(workspaceId: string, id: string): Promise<boolean> {
     const res = await this.client
       .from("test_cases")
@@ -439,8 +459,18 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     target_url: string;
     provider?: string;
     regression_from_run_id?: string | null;
+    max_retries?: number;
+    timeout_ms?: number;
   }): Promise<TestRunRecord> {
-    const res = await this.client.from("test_runs").insert(input).select().single();
+    const res = await this.client
+      .from("test_runs")
+      .insert({
+        ...input,
+        max_retries: input.max_retries ?? 1,
+        timeout_ms: input.timeout_ms ?? Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120000),
+      })
+      .select()
+      .single();
     return this.unwrap<TestRunRecord>(res, "createTestRun");
   }
 
@@ -495,7 +525,18 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     return res.data as TestRunRecord | null;
   }
 
-  async claimNextQueuedTestRun(): Promise<TestRunRecord | null> {
+  async claimNextQueuedTestRun(
+    workerId = "cloud-worker",
+    leaseSeconds = 60
+  ): Promise<TestRunRecord | null> {
+    const rpcRes = await this.client.rpc("claim_next_test_run", {
+      p_worker_id: workerId,
+      p_lease_seconds: leaseSeconds,
+    });
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      return (rpcRes.data[0] as TestRunRecord | undefined) ?? null;
+    }
+
     const res = await this.client
       .from("test_runs")
       .select("*")
@@ -509,14 +550,81 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
       .from("test_runs")
       .update({
         status: "running",
+        worker_id: workerId,
+        attempt_count: (run.attempt_count ?? 0) + 1,
         current_action: "Initializing isolated browser session",
-        started_at: nowIso(),
+        started_at: run.started_at ?? nowIso(),
+        lease_expires_at: new Date(Date.now() + leaseSeconds * 1000).toISOString(),
       })
       .eq("id", run.id)
       .eq("status", "queued")
       .select()
       .maybeSingle();
     return upd.data as TestRunRecord | null;
+  }
+
+  async renewRunLease(runId: string, leaseSeconds = 60): Promise<void> {
+    await this.client
+      .from("test_runs")
+      .update({ lease_expires_at: new Date(Date.now() + leaseSeconds * 1000).toISOString() })
+      .eq("id", runId)
+      .in("status", ["running", "paused"]);
+  }
+
+  async recoverStaleRuns(): Promise<{ requeued: number; failed: number }> {
+    const now = nowIso();
+    const res = await this.client
+      .from("test_runs")
+      .select("*")
+      .eq("status", "running")
+      .lt("lease_expires_at", now);
+    let requeued = 0;
+    let failed = 0;
+    for (const run of (res.data ?? []) as TestRunRecord[]) {
+      if ((run.attempt_count ?? 0) <= (run.max_retries ?? 1)) {
+        await this.client
+          .from("test_runs")
+          .update({
+            status: "queued",
+            worker_id: null,
+            lease_expires_at: null,
+            current_action: "Recovered from expired worker lease — re-queued",
+          })
+          .eq("id", run.id)
+          .eq("status", "running");
+        requeued += 1;
+      } else {
+        await this.client
+          .from("test_runs")
+          .update({
+            status: "failed",
+            lease_expires_at: null,
+            current_action: "Execution failed after worker crash recovery limit",
+            summary: "Worker lease expired repeatedly and exceeded retry budget.",
+            completed_at: now,
+          })
+          .eq("id", run.id)
+          .eq("status", "running");
+        failed += 1;
+      }
+    }
+    return { requeued, failed };
+  }
+
+  async requeueRunForRetry(runId: string, reason: string): Promise<boolean> {
+    const run = await this.getTestRunByIdUnsafe(runId);
+    if (!run || (run.attempt_count ?? 0) > (run.max_retries ?? 1)) return false;
+    const upd = await this.client
+      .from("test_runs")
+      .update({
+        status: "queued",
+        worker_id: null,
+        lease_expires_at: null,
+        current_action: `Retry scheduled (${run.attempt_count}/${(run.max_retries ?? 1) + 1}): ${reason.slice(0, 120)}`,
+      })
+      .eq("id", runId)
+      .select("id");
+    return (upd.data?.length ?? 0) > 0;
   }
 
   async updateTestRun(
@@ -707,6 +815,17 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     return (res.data ?? []) as ScreenshotRecord[];
   }
 
+  async listScreenshotsForRuns(workspaceId: string, runIds: string[]): Promise<ScreenshotRecord[]> {
+    if (runIds.length === 0) return [];
+    const res = await this.client
+      .from("screenshots")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .in("run_id", runIds)
+      .order("created_at", { ascending: true });
+    return (res.data ?? []) as ScreenshotRecord[];
+  }
+
   async createCompetitor(input: {
     workspace_id: string;
     project_id?: string | null;
@@ -814,15 +933,42 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     return (res.data ?? []) as WebsiteSnapshotRecord[];
   }
 
-  async claimNextQueuedSnapshot(): Promise<WebsiteSnapshotRecord | null> {
+  async claimNextQueuedSnapshot(
+    workerId = "cloud-worker",
+    leaseSeconds = 60
+  ): Promise<WebsiteSnapshotRecord | null> {
+    const rpcRes = await this.client.rpc("claim_next_snapshot", {
+      p_worker_id: workerId,
+      p_lease_seconds: leaseSeconds,
+    });
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      return (rpcRes.data[0] as WebsiteSnapshotRecord | undefined) ?? null;
+    }
+
     const res = await this.client
       .from("website_snapshots")
       .select("*")
       .eq("status", "queued")
+      .is("worker_id", null)
       .order("captured_at", { ascending: true })
       .limit(1)
       .maybeSingle();
-    return res.data as WebsiteSnapshotRecord | null;
+    if (!res.data) return null;
+    const snap = res.data as WebsiteSnapshotRecord;
+    const upd = await this.client
+      .from("website_snapshots")
+      .update({
+        worker_id: workerId,
+        attempt_count: (snap.attempt_count ?? 0) + 1,
+        lease_expires_at: new Date(Date.now() + leaseSeconds * 1000).toISOString(),
+        title: "Capturing snapshot...",
+      })
+      .eq("id", snap.id)
+      .eq("status", "queued")
+      .is("worker_id", null)
+      .select()
+      .maybeSingle();
+    return upd.data as WebsiteSnapshotRecord | null;
   }
 
   async updateWebsiteSnapshot(
@@ -1164,5 +1310,36 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
   async cleanupExpiredArtifacts(): Promise<number> {
     const res = await this.client.rpc("cleanup_expired_siteiq_artifacts");
     return Number(res.data ?? 0);
+  }
+
+  async checkDbRateLimit(
+    key: string,
+    maxRequests: number,
+    windowMs: number
+  ): Promise<{
+    allowed: boolean;
+    remaining: number;
+    retryAfterSeconds: number;
+    backend: "postgres" | "sqlite";
+  }> {
+    const res = await this.client.rpc("check_rate_limit", {
+      p_key: key,
+      p_max: maxRequests,
+      p_window_ms: windowMs,
+    });
+    if (res.error || !Array.isArray(res.data) || !res.data[0]) {
+      throw new Error(`Supabase check_rate_limit failed: ${res.error?.message ?? "no data"}`);
+    }
+    const row = res.data[0] as {
+      allowed: boolean;
+      remaining: number;
+      retry_after_seconds: number;
+    };
+    return {
+      allowed: Boolean(row.allowed),
+      remaining: Number(row.remaining ?? 0),
+      retryAfterSeconds: Number(row.retry_after_seconds ?? 0),
+      backend: "postgres",
+    };
   }
 }

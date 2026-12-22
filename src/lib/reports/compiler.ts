@@ -106,11 +106,16 @@ export async function compileAndCreateReport(input: {
   const avg = (vals: number[]) =>
     vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
 
-  const screenshots = [];
-  for (const r of runs.slice(0, 5)) {
-    const s = await db.listScreenshotsForRun(input.workspaceId, r.id);
-    screenshots.push(...s.slice(0, 4));
-  }
+  const topRunIds = runs.slice(0, 5).map((r) => r.id);
+  const allTopShots = await db.listScreenshotsForRuns(input.workspaceId, topRunIds);
+  const perRunCount = new Map<string, number>();
+  const screenshots = allTopShots.filter((s) => {
+    const rid = s.run_id ?? "";
+    const count = perRunCount.get(rid) ?? 0;
+    if (count >= 4) return false;
+    perRunCount.set(rid, count + 1);
+    return true;
+  });
 
   const criticalFindings = findings.filter((f) => f.severity === "critical").length;
   const highFindings = findings.filter((f) => f.severity === "high").length;

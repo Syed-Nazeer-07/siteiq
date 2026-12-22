@@ -12,7 +12,9 @@ type AuthMode = "login" | "signup" | "reset";
 export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const initialMode = params.get("mode") === "signup" ? "signup" : "login";
+  const modeParam = params.get("mode");
+  const initialMode: AuthMode =
+    modeParam === "signup" ? "signup" : modeParam === "reset" ? "reset" : "login";
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState("");
@@ -23,7 +25,7 @@ export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
   const [resetTokenSent, setResetTokenSent] = useState(false);
   const [devResetToken, setDevResetToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(params.get("error"));
   const [notice, setNotice] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {

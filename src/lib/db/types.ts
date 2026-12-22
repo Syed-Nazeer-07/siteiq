@@ -165,6 +165,11 @@ export interface TestRunRecord {
   control_signal: ControlSignal;
   current_action: string;
   provider: string;
+  worker_id: string | null;
+  attempt_count: number;
+  max_retries: number;
+  timeout_ms: number;
+  lease_expires_at: string | null;
   health_score: number | null;
   summary: string | null;
   ai_analysis_json: Record<string, unknown> | null;
@@ -286,6 +291,9 @@ export interface WebsiteSnapshotRecord {
   announcements_json: string[];
   tech_stack_json: string[];
   screenshot_id: string | null;
+  worker_id?: string | null;
+  attempt_count?: number;
+  lease_expires_at?: string | null;
   captured_at: string;
 }
 

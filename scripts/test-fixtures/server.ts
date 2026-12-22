@@ -44,6 +44,17 @@ export function startFixtureServer(): Promise<http.Server> {
         return;
       }
 
+      if (url.pathname === "/site-a/slow-hang") {
+        // Deliberately stalls to verify worker execution timeout enforcement
+        setTimeout(() => {
+          if (!res.writableEnded) {
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+            res.end("<html><body>Too slow</body></html>");
+          }
+        }, 35_000);
+        return;
+      }
+
       // Site A: Defective controlled website
       if (url.pathname === "/site-a" || url.pathname === "/site-a/") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });

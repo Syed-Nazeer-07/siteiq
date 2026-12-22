@@ -1,10 +1,8 @@
 import crypto from "node:crypto";
+import { getCredentialsEncryptionKeyMaterial } from "./env";
 
 function getEncryptionKey(): Buffer {
-  const raw =
-    process.env.CREDENTIALS_ENCRYPTION_KEY ||
-    process.env.SESSION_SECRET ||
-    "siteiq-dev-local-fallback-encryption-key-change-in-prod";
+  const raw = getCredentialsEncryptionKeyMaterial();
   return crypto.createHash("sha256").update(raw).digest();
 }
 

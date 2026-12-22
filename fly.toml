@@ -1,0 +1,17 @@
+app = "siteiq-worker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.worker"
+
+[env]
+  NODE_ENV = "production"
+  SITEIQ_BROWSER_PROVIDER = "playwright"
+  SITEIQ_WORKER_POLL_MS = "1500"
+  SITEIQ_RUN_TIMEOUT_MS = "120000"
+  SITEIQ_MAX_CONCURRENT_JOBS = "2"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

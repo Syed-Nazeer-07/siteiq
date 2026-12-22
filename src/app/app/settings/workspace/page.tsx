@@ -20,9 +20,12 @@ interface HealthBundle {
   databaseMode: string;
   authMode: string;
   storageMode: string;
+  rateLimiterBackend: string;
   aiProvider: string;
   browserProvider: string;
   emailConfigured: boolean;
+  googleOAuthEnabled: boolean;
+  secureSecretsConfigured: boolean;
   workerOnline: boolean;
 }
 
@@ -138,9 +141,19 @@ export default function WorkspaceSettingsPage() {
 
           {health && (
             <div className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3 font-mono text-[11px] text-[var(--text-muted)]">
-              <div>Database: {health.databaseMode} · Storage: {health.storageMode}</div>
-              <div>AI Engine: {health.aiProvider} · Browser: {health.browserProvider}</div>
-              <div>Worker Heartbeat: {health.workerOnline ? "Online" : "Offline"}</div>
+              <div>
+                Database: {health.databaseMode} · Storage: {health.storageMode} · Rate Limiter:{" "}
+                {health.rateLimiterBackend}
+              </div>
+              <div>
+                Auth: {health.authMode} · Google OAuth:{" "}
+                {health.googleOAuthEnabled ? "Enabled" : "Requires Supabase"} · Secrets:{" "}
+                {health.secureSecretsConfigured ? "Production Hardened" : "Local Dev"}
+              </div>
+              <div>
+                AI Engine: {health.aiProvider} · Browser: {health.browserProvider} · Worker:{" "}
+                {health.workerOnline ? "Online" : "Offline"}
+              </div>
             </div>
           )}
         </Panel>

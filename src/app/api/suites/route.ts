@@ -27,12 +27,14 @@ export async function GET(req: Request) {
   const websiteId = searchParams.get("websiteId") ?? undefined;
   const db = getDb();
   const suites = await db.listTestSuites(guard.workspaceId, websiteId);
-  const withCases = await Promise.all(
-    suites.map(async (s) => ({
-      ...s,
-      cases: await db.listTestCases(guard.workspaceId, s.id),
-    }))
+  const casesBySuite = await db.listTestCasesForSuites(
+    guard.workspaceId,
+    suites.map((s) => s.id)
   );
+  const withCases = suites.map((s) => ({
+    ...s,
+    cases: casesBySuite.get(s.id) ?? [],
+  }));
   return NextResponse.json({ suites: withCases });
 }
 

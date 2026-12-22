@@ -10,10 +10,18 @@ export interface DetectedCompetitorDiff {
   evidence_json: Record<string, unknown>;
 }
 
+export interface PricingDiffRow {
+  plan: string;
+  before: string | null;
+  after: string | null;
+  status: "added" | "removed" | "updated" | "unchanged";
+}
+
 export interface SnapshotComparisonReport {
   hasMeaningfulChanges: boolean;
   noiseFilteredCount: number;
   changes: DetectedCompetitorDiff[];
+  pricingComparison: PricingDiffRow[];
   lineDiffs: Array<{ added?: boolean; removed?: boolean; value: string }>;
 }
 
@@ -36,15 +44,23 @@ export function compareSnapshots(
   const oldPrices = stableKey(fromSnap.pricing_json);
   const newPrices = stableKey(toSnap.pricing_json);
   const pricingDiffs: Array<{ plan: string; from: string | null; to: string | null }> = [];
+  const pricingComparison: PricingDiffRow[] = [];
   for (const [plan, newPrice] of newPrices.entries()) {
     const oldPrice = oldPrices.get(plan) ?? null;
-    if (oldPrice !== newPrice) {
+    if (oldPrice === null) {
+      pricingDiffs.push({ plan, from: null, to: newPrice });
+      pricingComparison.push({ plan, before: null, after: newPrice, status: "added" });
+    } else if (oldPrice !== newPrice) {
       pricingDiffs.push({ plan, from: oldPrice, to: newPrice });
+      pricingComparison.push({ plan, before: oldPrice, after: newPrice, status: "updated" });
+    } else {
+      pricingComparison.push({ plan, before: oldPrice, after: newPrice, status: "unchanged" });
     }
   }
   for (const [plan, oldPrice] of oldPrices.entries()) {
     if (!newPrices.has(plan)) {
       pricingDiffs.push({ plan, from: oldPrice, to: null });
+      pricingComparison.push({ plan, before: oldPrice, after: null, status: "removed" });
     }
   }
   if (pricingDiffs.length > 0) {
@@ -183,6 +199,7 @@ export function compareSnapshots(
     hasMeaningfulChanges: changes.length > 0,
     noiseFilteredCount,
     changes,
+    pricingComparison,
     lineDiffs,
   };
 }

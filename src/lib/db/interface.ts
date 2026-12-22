@@ -150,6 +150,10 @@ export interface SiteIQDatabase {
     enabled?: boolean;
   }): Promise<TestCaseRecord>;
   listTestCases(workspaceId: string, suiteId: string): Promise<TestCaseRecord[]>;
+  listTestCasesForSuites(
+    workspaceId: string,
+    suiteIds: string[]
+  ): Promise<Map<string, TestCaseRecord[]>>;
   deleteTestCase(workspaceId: string, id: string): Promise<boolean>;
 
   // Test Runs, Steps, Findings, Screenshots
@@ -164,6 +168,8 @@ export interface SiteIQDatabase {
     target_url: string;
     provider?: string;
     regression_from_run_id?: string | null;
+    max_retries?: number;
+    timeout_ms?: number;
   }): Promise<TestRunRecord>;
   getTestRun(workspaceId: string, id: string): Promise<TestRunRecord | null>;
   getTestRunByIdUnsafe(id: string): Promise<TestRunRecord | null>;
@@ -176,7 +182,10 @@ export interface SiteIQDatabase {
     websiteId: string,
     excludeRunId: string
   ): Promise<TestRunRecord | null>;
-  claimNextQueuedTestRun(): Promise<TestRunRecord | null>;
+  claimNextQueuedTestRun(workerId?: string, leaseSeconds?: number): Promise<TestRunRecord | null>;
+  renewRunLease(runId: string, leaseSeconds?: number): Promise<void>;
+  recoverStaleRuns(): Promise<{ requeued: number; failed: number }>;
+  requeueRunForRetry(runId: string, reason: string): Promise<boolean>;
   updateTestRun(
     id: string,
     patch: Partial<
@@ -185,6 +194,9 @@ export interface SiteIQDatabase {
         | "status"
         | "control_signal"
         | "current_action"
+        | "worker_id"
+        | "attempt_count"
+        | "lease_expires_at"
         | "health_score"
         | "summary"
         | "ai_analysis_json"
@@ -268,6 +280,7 @@ export interface SiteIQDatabase {
   }): Promise<ScreenshotRecord>;
   getScreenshot(workspaceId: string, id: string): Promise<ScreenshotRecord | null>;
   listScreenshotsForRun(workspaceId: string, runId: string): Promise<ScreenshotRecord[]>;
+  listScreenshotsForRuns(workspaceId: string, runIds: string[]): Promise<ScreenshotRecord[]>;
 
   // Competitors & Snapshots
   createCompetitor(input: {
@@ -313,7 +326,10 @@ export interface SiteIQDatabase {
   }): Promise<WebsiteSnapshotRecord>;
   getWebsiteSnapshot(workspaceId: string, id: string): Promise<WebsiteSnapshotRecord | null>;
   listWebsiteSnapshots(workspaceId: string, competitorId: string): Promise<WebsiteSnapshotRecord[]>;
-  claimNextQueuedSnapshot(): Promise<WebsiteSnapshotRecord | null>;
+  claimNextQueuedSnapshot(
+    workerId?: string,
+    leaseSeconds?: number
+  ): Promise<WebsiteSnapshotRecord | null>;
   updateWebsiteSnapshot(
     id: string,
     patch: Partial<
@@ -479,4 +495,14 @@ export interface SiteIQDatabase {
   }): Promise<void>;
   listWorkerHeartbeats(): Promise<WorkerHeartbeatRecord[]>;
   cleanupExpiredArtifacts(): Promise<number>;
+  checkDbRateLimit(
+    key: string,
+    maxRequests: number,
+    windowMs: number
+  ): Promise<{
+    allowed: boolean;
+    remaining: number;
+    retryAfterSeconds: number;
+    backend: "postgres" | "sqlite";
+  }>;
 }
