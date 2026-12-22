@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Clock, Lock, Pause, Play, Radio, Square, Terminal } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Globe,
+  Lock,
+  Pause,
+  Play,
+  Radio,
+  Square,
+  Terminal,
+} from "lucide-react";
 import { Button, EmptyState, Panel, StatusBadge } from "@/components/ui/primitives";
 import type {
   ExecutionStepRecord,
@@ -129,6 +139,41 @@ export function LiveExecutionViewer({
   const activeScreenshotId =
     selectedStep?.screenshot_id ?? screenshots[screenshots.length - 1]?.id ?? null;
 
+  const stepsWithFrames = steps.filter((s) => Boolean(s.screenshot_id));
+  const completedSteps = steps.filter(
+    (s) => s.status === "passed" || s.status === "failed" || s.status === "skipped"
+  ).length;
+  const progressPct =
+    steps.length === 0 ? 0 : Math.min(100, Math.round((completedSteps / steps.length) * 100));
+
+  let parsedHost = run.target_url;
+  let parsedPath = "/";
+  let isHttps = run.target_url.startsWith("https://");
+  try {
+    const u = new URL(run.target_url);
+    parsedHost = u.host;
+    parsedPath = u.pathname + u.search;
+    isHttps = u.protocol === "https:";
+  } catch {
+    // Keep raw target_url fallback
+  }
+
+  const handleTimelineKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (steps.length === 0) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const curIdx = selectedStep ? steps.findIndex((s) => s.id === selectedStep.id) : -1;
+    const nextIdx =
+      e.key === "ArrowDown"
+        ? Math.min(steps.length - 1, curIdx + 1)
+        : Math.max(0, (curIdx === -1 ? steps.length : curIdx) - 1);
+    const targetStep = steps[nextIdx];
+    if (targetStep) {
+      setAutoFollow(false);
+      setSelectedStepId(targetStep.id);
+    }
+  };
+
   const failureScreenshots = screenshots.filter((s) => s.is_failure);
   const mins = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
   const secs = String(elapsedSeconds % 60).padStart(2, "0");
@@ -194,79 +239,123 @@ export function LiveExecutionViewer({
         </div>
       </div>
 
-      {/* Current Action Banner */}
-      <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
-        <div className="flex items-center gap-2.5">
-          {isActive ? (
-            <Terminal className="h-4 w-4 text-[var(--accent)]" />
-          ) : (
-            <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
-          )}
-          <span className="font-medium">Current Action:</span>
-          <span className="font-mono text-[var(--text-muted)]">{run.current_action}</span>
+      {/* Current Action Banner & Progress Track */}
+      <Panel className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            {isActive ? (
+              <Terminal className="h-4 w-4 text-[var(--accent)]" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
+            )}
+            <span className="font-medium">Current Action:</span>
+            <span className="font-mono text-[var(--text-muted)]">{run.current_action}</span>
+          </div>
+          <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-subtle)]">
+            <span>
+              {steps.length} step(s) · {findings.length} finding(s) · {screenshots.length} frame(s)
+            </span>
+            <button
+              type="button"
+              onClick={() => setAutoFollow((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors ${
+                autoFollow
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+              }`}
+            >
+              <Lock className="h-2.5 w-2.5" />
+              {autoFollow ? "Auto-follow On" : "Manual Frame"}
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-subtle)]">
-          <span>
-            {steps.length} step(s) · {findings.length} finding(s) · {screenshots.length} frame(s)
-          </span>
-          <button
-            type="button"
-            onClick={() => setAutoFollow((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 ${
-              autoFollow
-                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                : "border-[var(--border)] text-[var(--text-muted)]"
+        <div className="h-0.5 w-full bg-[var(--surface-muted)]">
+          <div
+            className={`h-full transition-all duration-300 ${
+              run.status === "failed" || run.status === "stopped"
+                ? "bg-[var(--danger)]"
+                : run.status === "completed"
+                  ? "bg-[var(--success)]"
+                  : "bg-[var(--accent)]"
             }`}
-          >
-            <Lock className="h-2.5 w-2.5" />
-            {autoFollow ? "Auto-follow On" : "Manual Frame"}
-          </button>
+            style={{ width: `${isActive ? Math.max(8, progressPct) : 100}%` }}
+          />
         </div>
       </Panel>
 
-      {/* Main Split: Screenshot Viewport + Step Timeline */}
+      {/* Main Split: Browser Viewport Frame + Step Timeline */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Panel className="overflow-hidden lg:col-span-8">
-          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5 text-xs">
-            <span className="font-mono text-[var(--text-muted)]">
-              {selectedStep
-                ? `Step ${selectedStep.step_number}: ${selectedStep.action} (${selectedStep.viewport_width}x${selectedStep.viewport_height})`
-                : "Awaiting first Playwright screenshot"}
-            </span>
-            {selectedStep?.cursor_x !== null && selectedStep?.cursor_y !== null && selectedStep && (
-              <span className="font-mono text-[11px] text-[var(--accent)]">
-                Cursor target: ({selectedStep.cursor_x}, {selectedStep.cursor_y})
+        <Panel className="min-w-0 overflow-hidden lg:col-span-8">
+          {/* Minimalist Browser Address Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-2.5 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--text)]">
+                {isHttps ? (
+                  <Lock className="h-3 w-3 shrink-0 text-[var(--success)]" />
+                ) : (
+                  <Globe className="h-3 w-3 shrink-0 text-[var(--text-subtle)]" />
+                )}
+                <span className="max-w-[220px] truncate sm:max-w-[340px]">
+                  {parsedHost}
+                  {parsedPath}
+                </span>
+              </div>
+              <span className="hidden font-mono text-[11px] text-[var(--text-subtle)] sm:inline">
+                {selectedStep
+                  ? `${selectedStep.viewport_width}x${selectedStep.viewport_height}`
+                  : "1440x900"}
               </span>
-            )}
+            </div>
+
+            <div className="flex items-center gap-3 font-mono text-[11px]">
+              {selectedStep && (
+                <span className="text-[var(--text-muted)]">
+                  Step {selectedStep.step_number}/{steps.length}: {selectedStep.action}
+                </span>
+              )}
+              {selectedStep?.cursor_x !== null &&
+                selectedStep?.cursor_y !== null &&
+                selectedStep && (
+                  <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[var(--accent)]">
+                    ({selectedStep.cursor_x}, {selectedStep.cursor_y})
+                  </span>
+                )}
+            </div>
           </div>
 
           <div className="relative flex min-h-[380px] items-center justify-center bg-[var(--bg-subtle)] p-3">
             {activeScreenshotId ? (
-              <div className="relative inline-block max-w-full overflow-hidden rounded border border-[var(--border)]">
+              <div className="relative inline-block max-w-full overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] shadow-xs">
                 <img
                   src={`/api/screenshots/${activeScreenshotId}`}
                   alt={selectedStep?.action ?? "Execution viewport"}
-                  className="block max-h-[560px] w-auto object-contain"
+                  className="block max-h-[540px] w-auto object-contain"
                 />
                 {selectedStep?.cursor_x !== null &&
                   selectedStep?.cursor_y !== null &&
                   selectedStep && (
                     <div
-                      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+                      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300 ease-out"
                       style={{
                         left: `${Math.min(
-                          98,
-                          Math.max(2, (selectedStep.cursor_x / selectedStep.viewport_width) * 100)
+                          97,
+                          Math.max(3, (selectedStep.cursor_x / selectedStep.viewport_width) * 100)
                         )}%`,
                         top: `${Math.min(
-                          98,
-                          Math.max(2, (selectedStep.cursor_y / selectedStep.viewport_height) * 100)
+                          97,
+                          Math.max(3, (selectedStep.cursor_y / selectedStep.viewport_height) * 100)
                         )}%`,
                       }}
                       title="Actual element bounding-box center"
                     >
-                      <span className="relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--accent)]/90 text-[11px] font-bold text-white shadow">
+                      {isActive && (
+                        <span className="absolute -inset-1.5 animate-ping rounded-full bg-[var(--accent)]/35" />
+                      )}
+                      <span className="relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--accent)] text-[11px] font-bold text-white shadow-md">
                         +
+                      </span>
+                      <span className="ml-2 mt-1 hidden whitespace-nowrap rounded border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text)] shadow-xs sm:inline-block">
+                        {selectedStep.action}
                       </span>
                     </div>
                   )}
@@ -279,13 +368,57 @@ export function LiveExecutionViewer({
               />
             )}
           </div>
+
+          {stepsWithFrames.length > 1 && (
+            <div className="flex items-center gap-2 overflow-x-auto border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+              <span className="shrink-0 font-mono text-[10px] uppercase text-[var(--text-subtle)]">
+                Frames
+              </span>
+              {stepsWithFrames.map((s) => {
+                const active = selectedStep?.id === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setAutoFollow(false);
+                      setSelectedStepId(s.id);
+                    }}
+                    className={`group relative shrink-0 overflow-hidden rounded border transition-all ${
+                      active
+                        ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/25"
+                        : "border-[var(--border)] opacity-75 hover:opacity-100"
+                    }`}
+                    title={`Step ${s.step_number}: ${s.action}`}
+                  >
+                    <img
+                      src={`/api/screenshots/${s.screenshot_id}`}
+                      alt={`Step ${s.step_number}`}
+                      className="h-10 w-16 object-cover object-top"
+                    />
+                    <span className="absolute bottom-0 right-0 bg-black/70 px-1 font-mono text-[9px] text-white">
+                      {String(s.step_number).padStart(2, "0")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </Panel>
 
-        <Panel className="flex flex-col lg:col-span-4">
-          <div className="border-b border-[var(--border)] px-4 py-2.5 text-xs font-semibold">
-            Execution Timeline
+        <Panel className="flex min-w-0 flex-col lg:col-span-4">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5 text-xs font-semibold">
+            <span>Execution Timeline</span>
+            <span className="font-mono text-[10px] font-normal text-[var(--text-subtle)]">
+              Up/Down keys
+            </span>
           </div>
-          <div className="max-h-[580px] divide-y divide-[var(--border)] overflow-y-auto">
+          <div
+            tabIndex={0}
+            onKeyDown={handleTimelineKeyDown}
+            aria-label="Execution timeline steps"
+            className="max-h-[620px] divide-y divide-[var(--border)] overflow-y-auto focus:outline-none"
+          >
             {steps.length === 0 ? (
               <div className="p-4 text-xs text-[var(--text-muted)]">
                 Queued for execution. Waiting for worker pickup...

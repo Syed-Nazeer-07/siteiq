@@ -64,7 +64,8 @@ export async function POST(req: Request) {
 
     await setSupabaseSessionCookie(
       data.session.access_token,
-      data.session.expires_in ?? 3600
+      data.session.expires_in ?? 3600,
+      data.session.refresh_token
     );
     const workspaces = await db.listWorkspacesForUser(user.id);
     if (workspaces[0]) {

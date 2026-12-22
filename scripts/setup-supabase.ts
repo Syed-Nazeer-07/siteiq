@@ -29,10 +29,10 @@ async function main() {
   ];
 
   for (const tbl of tables) {
-    const { error } = await client.from(tbl).select("id", { head: true, count: "exact" });
-    if (error && !error.message.includes("column")) {
+    const { error } = await client.from(tbl).select("*", { head: true, count: "exact" });
+    if (error) {
       console.error(
-        `Table check failed for "${tbl}": ${error.message}. Apply supabase/migrations/0001_initial_schema.sql and 0002_rate_limits_and_worker_reliability.sql first.`
+        `Table check failed for "${tbl}": ${error.message || error.code || "unknown error"}. Apply supabase/migrations/0001_initial_schema.sql and 0002_rate_limits_and_worker_reliability.sql first.`
       );
       process.exit(1);
     }

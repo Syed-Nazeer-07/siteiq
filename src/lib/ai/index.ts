@@ -37,6 +37,15 @@ export function getActiveAiProvider(): AiProviderKind {
   return "deterministic";
 }
 
+function parseJsonResponse<T>(raw: string, schema: z.ZodType<T>): T {
+  const trimmed = raw.trim();
+  const unfenced = trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return schema.parse(JSON.parse(unfenced));
+}
+
 async function callJsonLlm(systemPrompt: string, userPrompt: string): Promise<string | null> {
   const provider = getActiveAiProvider();
   if (provider === "deterministic") return null;
@@ -108,7 +117,7 @@ async function callJsonLlm(systemPrompt: string, userPrompt: string): Promise<st
             { role: "user", content: userPrompt },
           ],
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(45000),
       });
       if (!res.ok) return null;
       const json = (await res.json()) as { message?: { content?: string } };
@@ -233,7 +242,7 @@ export async function analyzeRunFindings(
 
     if (raw) {
       try {
-        const parsed = RunAnalysisSchema.parse(JSON.parse(raw));
+        const parsed = parseJsonResponse(raw, RunAnalysisSchema);
         const validIds = new Set(findings.map((f) => f.id));
         const verifiedIssues = parsed.prioritizedIssues.filter((i) => validIds.has(i.findingId));
         if (verifiedIssues.length > 0) {
@@ -305,7 +314,7 @@ export async function summarizeCompetitorChanges(
     );
     if (raw) {
       try {
-        const parsed = CompetitorSummarySchema.parse(JSON.parse(raw));
+        const parsed = parseJsonResponse(raw, CompetitorSummarySchema);
         return {
           provider,
           positioningSummary: parsed.positioningSummary,
@@ -372,7 +381,7 @@ export async function buildExecutiveReportSummary(input: {
     );
     if (raw) {
       try {
-        const parsed = z.object({ summary: z.string() }).parse(JSON.parse(raw));
+        const parsed = parseJsonResponse(raw, z.object({ summary: z.string() }));
         return { provider, summary: parsed.summary };
       } catch {
         // Fallback

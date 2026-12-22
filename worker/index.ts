@@ -1,12 +1,38 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { getBrowserProvider } from "../src/lib/browser";
 import { executeCompetitorSnapshotJob } from "../src/lib/competitors/runner";
-import { getDb, type TestRunRecord, type WebsiteSnapshotRecord } from "../src/lib/db";
+import { getDb, isSupabaseConfigured, type TestRunRecord, type WebsiteSnapshotRecord } from "../src/lib/db";
 import { runMonitoringCheck } from "../src/lib/monitoring/checker";
+
+function loadEnvLocal(): void {
+  const envPath = path.resolve(process.cwd(), ".env.local");
+  if (!fs.existsSync(envPath)) return;
+  try {
+    const content = fs.readFileSync(envPath, "utf8");
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+      if (process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // Ignore unreadable .env.local
+  }
+}
+
+loadEnvLocal();
 
 const WORKER_ID = `siteiq-worker-${crypto.randomBytes(3).toString("hex")}`;
 const POLL_MS = Math.max(400, Number(process.env.SITEIQ_WORKER_POLL_MS ?? 1000));
 const MAX_CONCURRENT = Math.max(1, Number(process.env.SITEIQ_MAX_CONCURRENT_JOBS ?? 2));
+const RUN_ONCE = process.argv.includes("--once") || process.env.SITEIQ_WORKER_ONCE === "1";
 const LEASE_SECONDS = 60;
 
 let running = true;
@@ -152,7 +178,7 @@ async function recoverAndMonitorTick(tickCount: number): Promise<void> {
     }
   }
 
-  if (tickCount % 6 === 0) {
+  if (tickCount === 1 || tickCount % 6 === 0) {
     const due = await db.listDueMonitoringConfigs(new Date().toISOString());
     for (const cfg of due) {
       if (!running) break;
@@ -168,7 +194,9 @@ async function recoverAndMonitorTick(tickCount: number): Promise<void> {
 
 async function main() {
   console.log(
-    `[worker] SiteIQ browser worker started (${WORKER_ID}, concurrency=${MAX_CONCURRENT}, poll=${POLL_MS}ms)`
+    `[worker] SiteIQ browser worker started (${WORKER_ID}, backend=${
+      isSupabaseConfigured() ? "supabase" : "sqlite"
+    }, concurrency=${MAX_CONCURRENT}, poll=${POLL_MS}ms, once=${RUN_ONCE})`
   );
   await sendHeartbeat();
 
@@ -207,17 +235,33 @@ async function main() {
         break;
       }
 
+      if (RUN_ONCE) {
+        if (inFlight.size > 0) {
+          await Promise.allSettled(Array.from(inFlight));
+          continue;
+        }
+        if (!claimedAny) {
+          running = false;
+          break;
+        }
+      }
+
       if (!claimedAny || inFlight.size >= MAX_CONCURRENT) {
         await new Promise((r) => setTimeout(r, POLL_MS));
       }
     } catch (err) {
       console.error("[worker] Loop error:", err);
+      if (RUN_ONCE) {
+        running = false;
+        break;
+      }
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
   }
 
   clearInterval(heartbeatTimer);
   clearInterval(retentionTimer);
+  await sendHeartbeat();
   if (inFlight.size > 0) {
     await Promise.race([
       Promise.allSettled(Array.from(inFlight)),

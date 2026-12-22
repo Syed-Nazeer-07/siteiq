@@ -102,7 +102,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
 
       {/* Key Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Panel className="p-4">
+        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
           <div className="text-xs text-[var(--text-muted)]">Average Health Score</div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl font-semibold tabular-nums">
@@ -117,7 +117,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
           </div>
         </Panel>
 
-        <Panel className="p-4">
+        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
           <div className="text-xs text-[var(--text-muted)]">Open Issues</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">{stats.openFindingsCount}</div>
           <div className="mt-1 text-[11px] text-[var(--text-subtle)]">
@@ -125,7 +125,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
           </div>
         </Panel>
 
-        <Panel className="p-4">
+        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
           <div className="text-xs text-[var(--text-muted)]">Monitoring Availability</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">
             {stats.uptimePct !== null ? `${stats.uptimePct}%` : "—"}
@@ -135,7 +135,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
           </div>
         </Panel>
 
-        <Panel className="p-4">
+        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
           <div className="text-xs text-[var(--text-muted)]">Tracked Targets</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">
             {stats.websitesCount + stats.competitorsCount}

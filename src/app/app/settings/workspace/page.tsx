@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Button, Input, Panel, StatusBadge } from "@/components/ui/primitives";
+import { formatUtcDateTime } from "@/lib/format-date";
 import type {
   AuditLogRecord,
   UsageQuotaRecord,
@@ -154,6 +155,13 @@ export default function WorkspaceSettingsPage() {
                 AI Engine: {health.aiProvider} · Browser: {health.browserProvider} · Worker:{" "}
                 {health.workerOnline ? "Online" : "Offline"}
               </div>
+              {!health.workerOnline && (
+                <div className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-[11px] text-[var(--text-muted)]">
+                  Start the cloud-connected Playwright worker locally via{" "}
+                  <code className="font-semibold text-[var(--text)]">npm run worker</code> (auto-loads{" "}
+                  <code>.env.local</code>) or trigger the GitHub Actions worker drain workflow.
+                </div>
+              )}
             </div>
           )}
         </Panel>
@@ -199,7 +207,7 @@ export default function WorkspaceSettingsPage() {
                     {log.resource_type} {log.resource_id ? `(${log.resource_id.slice(0, 8)})` : ""}
                   </td>
                   <td className="px-4 py-2 font-mono text-[11px] text-[var(--text-subtle)]">
-                    {new Date(log.created_at).toLocaleString()}
+                    {formatUtcDateTime(log.created_at)}
                   </td>
                 </tr>
               ))}

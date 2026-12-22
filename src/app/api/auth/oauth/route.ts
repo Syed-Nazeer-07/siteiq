@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { CookiePkceStorage, PKCE_COOKIE_NAME } from "@/lib/auth/pkce-storage";
 import { isSupabaseConfigured } from "@/lib/db";
 
 export async function GET(req: Request) {
@@ -16,10 +18,20 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const redirectTo = `${url.origin}/auth/callback`;
+  const cookieStore = await cookies();
+  const pkceStorage = new CookiePkceStorage(cookieStore.get(PKCE_COOKIE_NAME)?.value);
+
   const client = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false, flowType: "pkce" } }
+    {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: false,
+        flowType: "pkce",
+        storage: pkceStorage,
+      },
+    }
   );
   const { data, error } = await client.auth.signInWithOAuth({
     provider: "google",
@@ -34,5 +46,7 @@ export async function GET(req: Request) {
       { status: 500 }
     );
   }
-  return NextResponse.json({ configured: true, url: data.url });
+  const res = NextResponse.json({ configured: true, url: data.url });
+  pkceStorage.applyToResponse(res);
+  return res;
 }

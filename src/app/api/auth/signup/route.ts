@@ -86,7 +86,8 @@ export async function POST(req: Request) {
 
     await setSupabaseSessionCookie(
       signedIn.session.access_token,
-      signedIn.session.expires_in ?? 3600
+      signedIn.session.expires_in ?? 3600,
+      signedIn.session.refresh_token
     );
 
     let workspace = null;

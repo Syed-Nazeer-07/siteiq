@@ -317,11 +317,21 @@ export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
                 className="w-full"
                 onClick={handleGoogleOAuth}
               >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1H12v3.2h5.35c-.45 2.3-2.4 3.8-5.35 3.8a6.1 6.1 0 1 1 0-12.2c1.5 0 2.9.55 3.95 1.5l2.3-2.3A9.5 9.5 0 1 0 12 21.5c5.5 0 9.55-3.85 9.55-9.3 0-.65-.05-1.1-.2-1.1Z"
+                  />
+                </svg>
                 Continue with Google
               </Button>
-              {!oauthConfigured && (
+              {!oauthConfigured ? (
                 <p className="mt-2 text-center text-[11px] text-[var(--text-subtle)]">
                   Google OAuth activates automatically when Supabase Auth credentials are set.
+                </p>
+              ) : (
+                <p className="mt-2 text-center text-[11px] text-[var(--text-subtle)]">
+                  Authenticates via Supabase PKCE OAuth callback (Google provider required in Supabase Auth).
                 </p>
               )}
             </div>

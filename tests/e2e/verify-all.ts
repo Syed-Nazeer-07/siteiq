@@ -101,6 +101,8 @@ async function main() {
   const sharedEnv: NodeJS.ProcessEnv = {
     ...process.env,
     NODE_ENV: "production",
+    SITEIQ_FORCE_LOCAL_DB: "1",
+    SITEIQ_AI_PROVIDER: "deterministic",
     SESSION_SECRET: crypto.randomBytes(32).toString("hex"),
     CREDENTIALS_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex"),
     SITEIQ_DB_PATH: VERIFY_DB_PATH,

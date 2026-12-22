@@ -174,7 +174,8 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
 
       <main>
         {/* 2. Hero Section */}
-        <section className="mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24">
+        <section className="relative overflow-hidden border-b border-[var(--border)]/60 bg-grid-subtle">
+          <div className="mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-24">
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1 font-mono text-[11px] text-[var(--text-muted)]">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
@@ -406,6 +407,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
                 </div>
               </div>
             )}
+          </div>
           </div>
         </section>
 

@@ -11,6 +11,7 @@ tsconfig.tsbuildinfo
 
 # Local runtime data & artifacts
 data/
+supabase/.temp/
 *.db
 *.db-shm
 *.db-wal

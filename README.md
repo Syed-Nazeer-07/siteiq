@@ -171,38 +171,54 @@ No manual migration required. `SqliteSiteIQDatabase` initializes all normalized 
 ### Supabase PostgreSQL Mode
 
 1. Create a Supabase project and configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
-2. Apply both SQL migrations in order via the Supabase SQL Editor or CLI (`supabase db push`):
+2. Apply all three SQL migrations in order via the Supabase CLI (`npx supabase db push`) or SQL Editor:
    - `supabase/migrations/0001_initial_schema.sql`: provisions the 20 normalized domain tables, indexes, tenant-isolation Row-Level Security (RLS) policies, and artifact retention helper.
    - `supabase/migrations/0002_rate_limits_and_worker_reliability.sql`: provisions `public.rate_limits`, atomic `public.check_rate_limit` RPC, job lease/retry/timeout columns, `public.claim_next_test_run` / `public.claim_next_snapshot` (`FOR UPDATE SKIP LOCKED`) RPCs, composite indexes, and the private `siteiq-artifacts` bucket RLS policies.
+   - `supabase/migrations/0003_harden_internal_table_rls.sql`: enables RLS on `users`, `rate_limits`, and `worker_heartbeats` with self-only user policies so unauthenticated PostgREST keys cannot query internal or user rows.
 3. Verify schema readiness and create the private storage bucket automatically:
    ```bash
    npx tsx scripts/setup-supabase.ts
    ```
-4. Under Supabase Dashboard -> **Authentication -> Providers**, enable **Google** with your Google Cloud OAuth Client ID/Secret and configure `<NEXT_PUBLIC_APP_URL>/auth/callback` as an allowed Redirect URL.
+4. Under Supabase Dashboard -> **Authentication -> Providers**, enable **Google** with your Google Cloud OAuth Client ID/Secret and configure `<NEXT_PUBLIC_APP_URL>/auth/callback` as an allowed Redirect URL (SiteIQ stores the PKCE code verifier in an HttpOnly `siteiq_pkce` cookie and persists session refresh tokens in `siteiq_refresh`).
 
 ---
 
-## Browser Worker Setup & TinyFish Evaluation
+## Hybrid Free Browser Worker Setup & Cloud Hosting Evaluation
 
 Long-running Playwright sessions execute inside `worker/index.ts` rather than serverless API routes so execution never hits serverless duration or memory limits.
+
+### Free-Tier Cloud Container Evaluation
+
+Researching 2025–2026 free-tier Docker hosts shows that standard PaaS free tiers cannot run continuous headless Chromium workers reliably:
+
+| Platform | Free Tier Specs & Limits | Viability for Persistent Chromium |
+| --- | --- | --- |
+| **Render** | 512 MB RAM / 0.1 vCPU; spins down after 15 min idle | Unsuitable (OOM crashes running Playwright + idles out queue polling) |
+| **Koyeb** | 512 MB RAM / 0.1 vCPU; sleeps after 1 hr inactivity | Unsuitable (512 MB RAM too constrained + cold-start latency) |
+| **Fly.io** | Metered credit ($1 without card / $5/mo with card); per-second billing | Partial only (continuous 1 GB RAM machine exceeds $5/mo credit) |
+| **Hugging Face Spaces** | 16 GB / 2 vCPU; Docker Spaces now gated behind PRO ($9/mo) & sleep when idle | Unsuitable for always-on backend queue workers |
+
+### Sustainable Zero-Cost Hybrid Architecture
+
+Because headless Chromium runs safely with >= 2 GB RAM, SiteIQ ships two $0 execution paths that both talk directly to the cloud Supabase database and private Storage bucket:
+
+1. **Cloud-Connected Local Worker (`npm run worker`)**: Automatically loads `.env.local` on startup and claims queued test runs and competitor snapshots from remote Supabase PostgreSQL (`FOR UPDATE SKIP LOCKED`), streaming screenshots back into private Supabase Storage (`siteiq-artifacts`) for instant live browser execution from anywhere without paid cloud VMs.
+2. **Scheduled GitHub Actions Drain (`.github/workflows/worker-drain.yml`)**: Runs every 30 minutes (`workflow_dispatch` + `cron: "*/30 * * * *"`) on GitHub's free `ubuntu-latest` (7 GB RAM) runner executing `npx tsx worker/index.ts --once` (exits cleanly once the queue is empty). Configure your Supabase keys in GitHub Actions Secrets to activate unattended background draining.
 
 ### Running & Reliability Features
 
 ```bash
-npm run worker
+npm run worker          # Persistent cloud/local worker loop
+npx tsx worker/index.ts --once   # Single drain pass (used by GitHub Actions)
 ```
 
 - **Bounded Concurrency**: Executes up to `SITEIQ_MAX_CONCURRENT_JOBS` jobs concurrently inside isolated browser contexts.
 - **Lease Renewal & Crash Recovery**: Renews job leases every 15s while running/paused (`renewRunLease`) and sweeps expired worker leases (`recoverStaleRuns`) to automatically re-queue interrupted runs up to `max_retries` or mark them failed when retries are exhausted.
 - **Hard Execution Timeouts**: Enforces per-run `timeout_ms` (default `SITEIQ_RUN_TIMEOUT_MS`) using `AbortController` so hanging pages cannot stall the worker queue or falsely complete after abort.
 
-### Containerized Worker Configs
+### Optional Container Manifests
 
-Included manifests target free-tier or low-cost persistent container environments:
-
-- `Dockerfile.worker`: multi-stage Playwright Chromium worker image.
-- `render.yaml`: Render free-plan background worker service (`siteiq-playwright-worker`).
-- `fly.toml`: Fly.io `siteiq-worker` app configuration (`1gb` shared VM).
+If using a low-cost dedicated VPS or container host, deploy `Dockerfile.worker` (`render.yaml` / `fly.toml` included):
 
 ```bash
 docker build -f Dockerfile.worker -t siteiq-worker .
@@ -213,15 +229,15 @@ docker run --env-file .env siteiq-worker
 
 SiteIQ implements a provider-independent `BrowserExecutionProvider` interface (`src/lib/browser/provider.ts`) with an optional `TinyFishBrowserProvider` adapter (`src/lib/browser/tinyfish-provider.ts`).
 
-- **Decision**: Playwright remains the default engine (`SITEIQ_BROWSER_PROVIDER=playwright`) because it runs zero-cost in containers and provides direct CDP console/network interception, bounding-box cursor tracking, and computed CSS WCAG contrast evaluation. TinyFish remains pluggable behind the provider interface.
+- **Decision**: Playwright remains the default engine (`SITEIQ_BROWSER_PROVIDER=playwright`) because it runs zero-cost in local or GitHub Actions containers and provides direct CDP console/network interception, bounding-box cursor tracking, and computed CSS WCAG contrast evaluation. TinyFish remains pluggable behind the provider interface.
 
 ---
 
 ## Deployment Instructions
 
-1. **Database & Storage**: Provision Supabase PostgreSQL, apply `0001_initial_schema.sql` and `0002_rate_limits_and_worker_reliability.sql`, then run `npx tsx scripts/setup-supabase.ts`.
-2. **Frontend & API (`vercel.json`)**: Deploy the Next.js app to Vercel (`vercel deploy`), configuring `NEXT_PUBLIC_APP_URL`, `SESSION_SECRET`, `CREDENTIALS_ENCRYPTION_KEY` (each 32+ chars), Supabase keys, and optional `UPSTASH_REDIS_REST_*` / AI / email keys in Vercel Environment Variables.
-3. **Browser Worker**: Deploy `Dockerfile.worker` via `render.yaml` or `fly.toml` pointing at the same Supabase project so queued runs, competitor snapshots, and scheduled monitors execute persistently.
+1. **Database & Storage (Live Provisioned)**: Provision Supabase PostgreSQL (`yueizoxkeifaibewtrjq` in `ap-south-1`), apply `0001`, `0002`, and `0003`, and verify with `npx tsx scripts/setup-supabase.ts`.
+2. **Frontend & API (`vercel.json`)**: Link `Syed-Nazeer-07/siteiq` on Vercel (`vercel login` -> `vercel --prod`), configuring `NEXT_PUBLIC_APP_URL`, 32+ character `SESSION_SECRET` and `CREDENTIALS_ENCRYPTION_KEY`, Supabase keys, and optional `UPSTASH_REDIS_REST_*` / AI / email keys in Vercel Environment Variables.
+3. **Browser Worker**: Run the cloud-bridge local worker (`npm run worker`) for real-time live runs and add GitHub Actions repository secrets (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `CREDENTIALS_ENCRYPTION_KEY`) to enable `.github/workflows/worker-drain.yml` for zero-cost background queue draining.
 
 ---
 
@@ -229,7 +245,7 @@ SiteIQ implements a provider-independent `BrowserExecutionProvider` interface (`
 
 - **Hardened Secret Management**: `src/lib/security/env.ts` forbids hardcoded fallback secrets and enforces 32+ character `SESSION_SECRET` and `CREDENTIALS_ENCRYPTION_KEY` in `NODE_ENV=production`.
 - **Distributed Rate Limiting**: Critical auth, run trigger, snapshot, and monitor routes enforce `checkRateLimit` (Upstash Redis -> atomic DB RPC/table -> memory fallback) and emit HTTP `429` with `Retry-After` headers.
-- **Server-Side Authorization, PKCE OAuth & Tenant Isolation**: Every workspace-scoped API route and SSR page validates session authentication and `workspace_members` role hierarchy (`viewer < member < admin < owner`). Google OAuth completes via server-side PKCE code exchange in `/auth/callback`.
+- **Server-Side Authorization, PKCE OAuth & Tenant Isolation**: Every workspace-scoped API route and SSR page validates session authentication and `workspace_members` role hierarchy (`viewer < member < admin < owner`), backed by RLS across all 20 tenant tables plus `users`, `rate_limits`, and `worker_heartbeats`. Google OAuth uses cookie-stored PKCE verifiers (`siteiq_pkce`) exchanged in `/auth/callback`, alongside HttpOnly `siteiq_refresh` renewal.
 - **SSRF & Redirect Protection**: `src/lib/security/url-validator.ts` restricts schemes to `http`/`https`, rejects embedded URL credentials, blocks loopback, private, link-local, and cloud metadata IPv4/IPv6 ranges, and resolves DNS prior to connection. Playwright contexts enforce `context.route("**/*", ...)` validation on every sub-request and HTTP redirect.
 - **Responsible Automation & Prompt Defense**: `src/lib/security/action-guard.ts` blocks destructive actions (checkouts, deletions, outbound messaging) and halts without bypass on CAPTCHA challenges. Website credentials are encrypted with AES-256-GCM and redacted from logs; untrusted webpage text is sanitized before AI inspection; CSV exports neutralize spreadsheet formula prefixes.
 
@@ -246,19 +262,24 @@ npm test
 npm run build
 ```
 
-Run the 15-part end-to-end Playwright verification suite (spins up the local fixture server with `/site-a`, `/site-a/slow-hang`, `/competitor`, production `next start`, and a concurrent Playwright worker):
+Run the 15-part local E2E verification suite (isolated from `.env.local` via `SITEIQ_FORCE_LOCAL_DB=1`):
 
 ```bash
 npx tsx tests/e2e/verify-all.ts
 ```
 
-Verified E2E coverage includes hardened startup config, distributed rate limit `429` + `Retry-After`, tenant isolation, SSRF blocking, 21-finding automated inspection, NL step execution, concurrent browser runs + live Pause/Stop controls, hard 6000ms execution timeout, lease-expiration crash recovery retry, live public `https://example.com` audit + TLS expiry inspection, competitor noise filtering + pricing matrix + screenshot delta, outage monitoring alert, report comparison + PDF/CSV exports, zero browser console/hydration errors, and zero overflow across `390x844`, `1280x800`, `1440x900`, and `2560x1440` viewports.
+Run the 8-part Cloud Supabase + Ollama AI verification suite against live Supabase PostgreSQL, Supabase Auth, Postgres RLS, Private `siteiq-artifacts` Storage, Postgres `check_rate_limit`, concurrent Playwright worker (`--once` drain), and Ollama `qwen2.5:3b`:
+
+```bash
+npx tsx tests/e2e/verify-cloud.ts
+```
 
 ---
 
 ## Known Limitations & Required External Setup
 
-- **Live Cloud Deployment Pending Operator Credentials**: Vercel (`VERCEL_TOKEN`), Supabase project keys (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), Google Cloud OAuth Client ID/Secret, and container worker hosting (Render / Fly.io) are not present in this local environment, so live production URLs, managed Postgres/RLS execution against a remote project, live Google OAuth sign-in, and Upstash/Gemini/Resend delivery could not be verified live against external cloud accounts.
+- **Vercel Deployment & Google Cloud OAuth Client Pending User Authorization**: Cloud Supabase PostgreSQL, Auth, Row-Level Security, Private Storage (`yueizoxkeifaibewtrjq`), and external free Ollama AI (`qwen2.5:3b`) are provisioned and verified end-to-end. Normal Vercel production frontend deployment requires running `npx vercel login` (or supplying `VERCEL_TOKEN`), and live Google Sign-In requires enabling the Google OAuth Client ID/Secret in Supabase Dashboard -> Authentication -> Providers -> Google.
+- **Transitional Local Worker Model**: Because free cloud PaaS tiers (`512 MB` RAM) cannot sustain headless Chromium reliably, 24/7 sub-minute queue execution uses the cloud-connected local worker (`npm run worker`), complemented by GitHub Actions scheduled queue drains every 30 minutes.
 - **Live Browser View**: Live execution uses SSE-delivered Playwright viewport screenshots (`250ms` incremental poll stream) rather than WebRTC video streaming, and is labeled as screenshot-based execution monitoring in the UI.
 - **Test-Only Loopback Opt-In**: Local fixture verification enables `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS=127.0.0.1` strictly inside test runner scripts; this variable must remain unset in production.
 
@@ -271,4 +292,4 @@ Verified E2E coverage includes hardened startup config, distributed rate limit `
 - **Phase 3 — Competitor Intelligence**: `robots.txt` verification, page extraction, noise normalization, categorized diffing, pricing matrix, screenshot delta & synchronized overlay comparison, evidence-backed AI summaries.
 - **Phase 4 — Monitoring & Reporting**: Scheduled uptime/HTTP/TLS/content/performance/regression checks, notification center, interactive charts, period comparison, PDF & CSV exports.
 - **Phase 5 — Advanced Capabilities**: Natural-language test compiler, custom multi-step test suites, SSE live execution controls (Pause/Resume/Stop), run-to-run regression diffs.
-- **Phase 6 — Production Hardening**: Hardened secret enforcement, 3-tier distributed rate limiting, Migration `0002`, concurrent worker leases/crash recovery/timeouts, Google OAuth PKCE `/auth/callback`, Server Component SSR hydration, 10 unit + 15 E2E checks, multi-viewport audit, CI workflow, and deployment manifests.
+- **Phase 6 — Production Hardening & Cloud Integration**: Hardened secret enforcement, 3-tier distributed rate limiting, Migrations `0002`–`0003`, concurrent worker leases/crash recovery/timeouts, hybrid `--once` + GitHub Actions drain worker, Google OAuth PKCE `/auth/callback`, Server Component SSR hydration, 10 unit + 15 local E2E + 8 cloud Supabase & Ollama E2E checks, multi-viewport audit, and CI workflow.

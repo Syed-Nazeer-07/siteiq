@@ -17,7 +17,7 @@ export function Button({
   size?: "sm" | "md" | "lg";
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+    "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
   const variants = {
     primary: "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
     secondary:
@@ -129,7 +129,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-lg border border-[var(--border)] bg-[var(--surface)]",
+        "rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]",
         className
       )}
     >

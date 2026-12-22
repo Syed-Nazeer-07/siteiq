@@ -4,6 +4,7 @@ import { getDb, isSupabaseConfigured, type UserRecord, type WorkspaceRecord, typ
 import { generateSessionToken, hashToken } from "./crypto";
 
 export const SESSION_COOKIE_NAME = "siteiq_session";
+export const REFRESH_COOKIE_NAME = "siteiq_refresh";
 export const WORKSPACE_COOKIE_NAME = "siteiq_workspace";
 const SESSION_TTL_DAYS = 14;
 
@@ -47,19 +48,30 @@ export async function createLocalSessionCookie(
 
 export async function setSupabaseSessionCookie(
   accessToken: string,
-  expiresInSeconds = 3600
+  expiresInSeconds = 3600,
+  refreshToken?: string | null
 ): Promise<void> {
   const cookieStore = await cookies();
+  const isSecure =
+    process.env.NODE_ENV === "production" &&
+    (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://");
   const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
   cookieStore.set(SESSION_COOKIE_NAME, accessToken, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure:
-      process.env.NODE_ENV === "production" &&
-      (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://"),
+    secure: isSecure,
     expires: expiresAt,
   });
+  if (refreshToken) {
+    cookieStore.set(REFRESH_COOKIE_NAME, refreshToken, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: isSecure,
+      maxAge: 60 * 60 * 24 * SESSION_TTL_DAYS,
+    });
+  }
 }
 
 export async function setActiveWorkspaceCookie(workspaceId: string): Promise<void> {
@@ -79,12 +91,14 @@ export async function clearSessionCookies(): Promise<void> {
     await getDb().deleteSessionByTokenHash(hashToken(token));
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
+  cookieStore.delete(REFRESH_COOKIE_NAME);
   cookieStore.delete(WORKSPACE_COOKIE_NAME);
 }
 
 export async function getAuthContext(req?: Request): Promise<AuthenticatedContext | null> {
   const db = getDb();
   let token: string | undefined;
+  let refreshToken: string | undefined;
   let workspaceHint: string | undefined;
 
   if (req) {
@@ -99,6 +113,7 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
     try {
       const cookieStore = await cookies();
       if (!token) token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      if (!refreshToken) refreshToken = cookieStore.get(REFRESH_COOKIE_NAME)?.value;
       if (!workspaceHint) workspaceHint = cookieStore.get(WORKSPACE_COOKIE_NAME)?.value;
     } catch {
       const hdrs = await headers();
@@ -110,7 +125,7 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
     }
   }
 
-  if (!token) return null;
+  if (!token && !(isSupabaseConfigured() && refreshToken)) return null;
 
   let user: UserRecord | null = null;
 
@@ -118,24 +133,56 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
     const client = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false } }
+      { auth: { persistSession: false, autoRefreshToken: false } }
     );
-    const { data, error } = await client.auth.getUser(token);
-    if (error || !data.user) return null;
-    user = await db.getUserById(data.user.id);
-    if (!user && data.user.email) {
+    let authUser: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+      app_metadata?: Record<string, unknown>;
+    } | null = null;
+
+    if (token) {
+      const { data, error } = await client.auth.getUser(token);
+      if (!error && data.user) {
+        authUser = data.user;
+      }
+    }
+
+    if (!authUser && refreshToken) {
+      const { data: refreshed, error: refreshErr } = await client.auth.refreshSession({
+        refresh_token: refreshToken,
+      });
+      if (!refreshErr && refreshed.session && refreshed.user) {
+        authUser = refreshed.user;
+        try {
+          await setSupabaseSessionCookie(
+            refreshed.session.access_token,
+            refreshed.session.expires_in ?? 3600,
+            refreshed.session.refresh_token
+          );
+        } catch {
+          // Server Component renders cannot mutate cookies; API handlers will refresh the cookie cleanly.
+        }
+      }
+    }
+
+    if (!authUser) return null;
+    user = await db.getUserById(authUser.id);
+    if (!user && authUser.email) {
       user = await db.createUser({
-        id: data.user.id,
-        email: data.user.email,
+        id: authUser.id,
+        email: authUser.email,
         name:
-          (data.user.user_metadata?.full_name as string | undefined) ||
-          data.user.email.split("@")[0] ||
+          (authUser.user_metadata?.full_name as string | undefined) ||
+          authUser.email.split("@")[0] ||
           "User",
         password_hash: null,
-        auth_provider: (data.user.app_metadata?.provider as string | undefined) || "email",
+        auth_provider: (authUser.app_metadata?.provider as string | undefined) || "email",
       });
     }
   } else {
+    if (!token) return null;
     const session = await db.getSessionByTokenHash(hashToken(token));
     if (!session) return null;
     if (new Date(session.expires_at).getTime() <= Date.now()) {

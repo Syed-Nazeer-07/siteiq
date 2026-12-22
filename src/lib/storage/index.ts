@@ -35,7 +35,10 @@ export async function saveArtifactBuffer(
       contentType: mimeType,
       upsert: true,
     });
-    if (!error) return;
+    if (error) {
+      throw new Error(`Supabase Storage upload failed (${bucket}/${storageKey}): ${error.message}`);
+    }
+    return;
   }
 
   const dest = safeResolveStoragePath(storageKey);
