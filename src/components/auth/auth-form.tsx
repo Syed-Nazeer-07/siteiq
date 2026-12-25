@@ -157,17 +157,17 @@ export function AuthForm({
         </h1>
 
         {setupMessage && (
-          <p role="status" className="mt-4 rounded-[10px] bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]">
+          <p role="status" className="mt-4 rounded-xl bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]">
             {setupMessage}
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-4 rounded-[10px] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">
+          <p role="alert" className="mt-4 rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">
             {error}
           </p>
         )}
         {notice && (
-          <p role="status" className="mt-4 rounded-[10px] bg-[var(--success-soft)] px-3 py-2 text-sm text-[var(--success)]">
+          <p role="status" className="mt-4 rounded-xl bg-[var(--success-soft)] px-3 py-2 text-sm text-[var(--success)]">
             {notice}
             {devResetToken && " The code has been filled in for you."}
           </p>

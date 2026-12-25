@@ -77,7 +77,7 @@ export default function WorkspaceSettingsPage() {
       </div>
 
       {savedMsg && (
-        <div className="rounded-[10px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
+        <div className="rounded-xl border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
           {savedMsg}
         </div>
       )}

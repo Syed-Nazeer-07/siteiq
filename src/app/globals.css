@@ -6,30 +6,27 @@
   --font-display: var(--font-display-face), "Segoe UI", sans-serif;
 }
 
-/* Inspection-desk palette: cool paper, petrol ink, marigold for "go and look". */
+/* Monochrome, like Companio. Colour is kept for test results only. */
 :root {
-  --bg: #f3f6f7;
-  --bg-subtle: #eaf0f2;
+  --bg: #f1f1f3;
+  --bg-subtle: #f6f6f8;
   --surface: #ffffff;
-  --surface-muted: #e6edef;
-  --text: #10262f;
-  --text-muted: #46606b;
-  --text-subtle: #5d737d;
-  --border: #d5e0e3;
-  --border-strong: #b4c6cc;
-  --accent: #0e6073;
-  --accent-hover: #0a4b5a;
-  --accent-soft: #e0eff2;
+  --surface-muted: #e9e9ed;
+  --text: #0b0b0c;
+  --text-muted: #55555e;
+  --text-subtle: #6b6b75;
+  --border: #e1e1e6;
+  --border-strong: #c6c6ce;
+  --accent: #0b0b0c;
+  --accent-hover: #2b2b31;
+  --accent-soft: #e9e9ed;
   --on-accent: #ffffff;
-  --signal: #f2b134;
-  --signal-hover: #e0a020;
-  --on-signal: #1c1500;
-  --band: #0d2b35;
-  --band-raised: #15404d;
-  --on-band: #f2f8f9;
-  --on-band-muted: #a8c4cc;
-  --success: #17704a;
-  --success-soft: #e4f4ec;
+  --band: #0b0b0c;
+  --band-raised: #1a1a1e;
+  --on-band: #ffffff;
+  --on-band-muted: #b3b3bc;
+  --success: #157347;
+  --success-soft: #e5f4ec;
   --warning: #8a5200;
   --warning-soft: #fcf0da;
   --danger: #b3261e;
@@ -37,21 +34,21 @@
 }
 
 .dark {
-  --bg: #0a171d;
-  --bg-subtle: #0f2028;
-  --surface: #112630;
-  --surface-muted: #1a333e;
-  --text: #eaf3f5;
-  --text-muted: #a9c0c7;
-  --text-subtle: #8aa3ac;
-  --border: #22404b;
-  --border-strong: #345866;
-  --accent: #6cc7da;
-  --accent-hover: #8ed6e6;
-  --accent-soft: #15404d;
-  --on-accent: #06222a;
-  --band: #0f2d37;
-  --band-raised: #184350;
+  --bg: #0f0f11;
+  --bg-subtle: #141417;
+  --surface: #19191d;
+  --surface-muted: #232328;
+  --text: #f5f5f6;
+  --text-muted: #b3b3bc;
+  --text-subtle: #92929c;
+  --border: #2a2a31;
+  --border-strong: #44444d;
+  --accent: #f5f5f6;
+  --accent-hover: #d9d9de;
+  --accent-soft: #26262c;
+  --on-accent: #0b0b0c;
+  --band: #000000;
+  --band-raised: #1a1a1e;
   --success: #6fd6a2;
   --success-soft: #12372a;
   --warning: #f2bf63;
@@ -68,6 +65,7 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-body-face), "Segoe UI", system-ui, sans-serif;
+  font-weight: 500;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -75,7 +73,7 @@ body {
 h1,
 h2 {
   font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
@@ -103,4 +101,9 @@ summary {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+@keyframes scan {
+  0%, 100% { transform: scaleY(0.55); }
+  50% { transform: scaleY(1); }
 }

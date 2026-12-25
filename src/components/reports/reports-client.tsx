@@ -272,14 +272,14 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <div className="flex gap-2">
                     <a
                       href={`/api/reports/${selected.id}/export?format=pdf`}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export PDF
                     </a>
                     <a
                       href={`/api/reports/${selected.id}/export?format=csv`}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export CSV
@@ -297,13 +297,13 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                  <div className="rounded-xl border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Avg Health</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.avgHealthScore ?? "—"}
                     </div>
                   </div>
-                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                  <div className="rounded-xl border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Pass Rate</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.passRatePct !== null
@@ -311,13 +311,13 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                         : "—"}
                     </div>
                   </div>
-                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                  <div className="rounded-xl border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Findings</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.totalFindings}
                     </div>
                   </div>
-                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                  <div className="rounded-xl border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Uptime</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.uptimePct !== null ? `${payload.overview.uptimePct}%` : "—"}
@@ -353,7 +353,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                     <div className="text-xs font-semibold r text-[var(--text-subtle)]">
                       Top Evidence Findings ({payload.topFindings.length})
                     </div>
-                    <div className="mt-2 divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)]">
+                    <div className="mt-2 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
                       {payload.topFindings.slice(0, 8).map((f) => (
                         <div key={f.id} className="px-3 py-2 text-xs">
                           <div className="flex items-center gap-2">

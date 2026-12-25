@@ -148,7 +148,7 @@ export function MonitoringClient({
       </div>
 
       {error && (
-        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}

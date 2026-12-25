@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
-const display = Bricolage_Grotesque({ variable: "--font-display-face", subsets: ["latin"] });
-const body = Instrument_Sans({ variable: "--font-body-face", subsets: ["latin"] });
+const display = Manrope({ variable: "--font-display-face", subsets: ["latin"] });
+const body = Manrope({ variable: "--font-body-face", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono-face", subsets: ["latin"] });
 
 export const metadata: Metadata = {

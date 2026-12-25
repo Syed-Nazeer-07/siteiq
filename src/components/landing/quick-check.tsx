@@ -11,6 +11,10 @@ const STATUS = {
   pass: { icon: CheckCircle2, label: "Fine", className: "text-[var(--success)]" },
 } as const;
 
+// Bar heights in percent. The shape is decoration until a result colours it.
+const IDLE = [34, 52, 41, 70, 58, 88, 64, 100, 76, 60, 82, 46, 55];
+const BAR = { pass: "#ffffff", warn: "#f2b134", fail: "#ff6b5e" } as const;
+
 const ORDER: Record<CheckItem["status"], number> = { fail: 0, warn: 1, pass: 2 };
 const EXAMPLES = ["example.com", "wikipedia.org", "github.com"];
 
@@ -53,7 +57,7 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
           e.preventDefault();
           void run(url);
         }}
-        className="flex max-w-2xl flex-col gap-2 rounded-2xl bg-[var(--surface)] p-2 sm:flex-row"
+        className="flex max-w-3xl flex-col gap-2 rounded-[2rem] bg-white p-2 sm:flex-row sm:rounded-full"
         noValidate
       >
         <label htmlFor="check-url" className="sr-only">
@@ -68,12 +72,12 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
           autoCapitalize="none"
           autoComplete="url"
           spellCheck={false}
-          className="h-13 w-full min-w-0 shrink-0 rounded-xl sm:w-auto sm:flex-1 bg-transparent px-4 font-mono text-base text-[var(--text)] placeholder:text-[var(--text-subtle)]"
+          className="h-13 w-full min-w-0 shrink-0 rounded-full sm:w-auto sm:flex-1 bg-transparent px-6 text-lg text-[#0b0b0c] placeholder:text-[#6b6b75] focus-visible:outline-[#0b0b0c]"
         />
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex h-13 items-center justify-center gap-2 rounded-xl bg-[var(--signal)] px-7 text-base font-bold text-[var(--on-signal)] hover:bg-[var(--signal-hover)] disabled:opacity-70"
+          className="inline-flex h-13 items-center justify-center gap-2 rounded-full bg-[#0b0b0c] px-8 text-base font-bold text-white hover:bg-[#2b2b31] disabled:opacity-70"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {busy ? "Checking" : "Check site"}
@@ -91,12 +95,29 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
               setUrl(example);
               void run(example);
             }}
-            className="underline decoration-[var(--signal)] underline-offset-4 hover:text-[var(--on-band)]"
+            className="underline decoration-white/40 underline-offset-4 hover:text-[var(--on-band)]"
           >
             {example}
           </button>
         ))}
       </p>
+
+      <div aria-hidden="true" className="mt-12 flex h-32 items-end gap-1.5 sm:h-44 sm:gap-3">
+        {IDLE.map((height, i) => {
+          const item = result && [...result.items].sort((a, b) => ORDER[a.status] - ORDER[b.status])[i];
+          return (
+            <span
+              key={i}
+              className="flex-1 origin-bottom rounded-full"
+              style={{
+                height: `${height}%`,
+                background: item ? BAR[item.status] : "linear-gradient(#ffffff, #ffffff1f)",
+                animation: busy ? `scan 1s ease-in-out ${i * 0.08}s infinite` : undefined,
+              }}
+            />
+          );
+        })}
+      </div>
 
       <div aria-live="polite">
         {busy && (
@@ -108,7 +129,7 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
           </p>
         )}
         {result && (
-          <section className="mt-8 max-w-3xl rounded-2xl bg-[var(--surface)] p-5 text-[var(--text)] sm:p-7">
+          <section className="mt-10 max-w-4xl rounded-[2rem] bg-[var(--surface)] p-5 text-[var(--text)] sm:p-7">
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
               <div className="min-w-0">
                 <h2 className="break-all text-xl font-bold">{result.url}</h2>
@@ -137,14 +158,14 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
                   );
                 })}
             </ul>
-            <div className="mt-4 rounded-xl bg-[var(--bg-subtle)] p-4">
+            <div className="mt-4 rounded-3xl bg-[var(--bg)] p-5">
               <p className="text-sm text-[var(--text-muted)]">
                 This read one page without running its scripts. A full test opens the site in a real browser, follows
                 pages, catches script errors, and checks phone and tablet layouts.
               </p>
               <Link
                 href={isAuthenticated ? "/app/testing" : "/auth?mode=signup"}
-                className="mt-3 inline-flex h-10 items-center rounded-[10px] bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+                className="mt-3 inline-flex h-10 items-center rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
               >
                 {isAuthenticated ? "Run a full test" : "Create an account for full tests"}
               </Link>

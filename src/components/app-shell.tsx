@@ -123,7 +123,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setWsOpen((v) => !v)}
-            className="flex w-full items-center justify-between rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-muted)]"
+            className="flex w-full items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-muted)]"
           >
             <div className="min-w-0">
               <div className="truncate font-medium text-[var(--text)]">
@@ -136,7 +136,7 @@ export function AppShell({
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           </button>
           {wsOpen && (
-            <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
+            <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
               {workspaces.map((w) => (
                 <button
                   key={w.id}
@@ -177,9 +177,9 @@ export function AppShell({
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm font-medium ${
+                    className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium ${
                       active
-                        ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+                        ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]"
                         : "text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
                     }`}
                   >
@@ -198,10 +198,10 @@ export function AppShell({
         <button
           type="button"
           onClick={() => setAccountOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 rounded-[10px] px-2 py-2 text-left hover:bg-[var(--surface-muted)]"
+          className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-2 text-left hover:bg-[var(--surface-muted)]"
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-xs font-semibold">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-xs font-semibold">
               {user.name.slice(0, 2).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -213,7 +213,7 @@ export function AppShell({
         </button>
 
         {accountOpen && (
-          <div className="absolute bottom-full left-0 right-0 z-30 mb-1 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
+          <div className="absolute bottom-full left-0 right-0 z-30 mb-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
             <Link
               href="/app/settings/account"
               onClick={() => setAccountOpen(false)}
@@ -263,7 +263,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-[10px] border border-[var(--border)] p-1.5 text-[var(--text-muted)] lg:hidden"
+              className="rounded-xl border border-[var(--border)] p-1.5 text-[var(--text-muted)] lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-4 w-4" />
@@ -277,7 +277,7 @@ export function AppShell({
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
               aria-label="Toggle theme"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

@@ -152,7 +152,7 @@ export default function WebsiteTestingPage() {
       />
 
       {error && (
-        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -176,7 +176,7 @@ export default function WebsiteTestingPage() {
           <Panel className="p-5 lg:col-span-7">
             <h2 className="text-sm font-semibold">New test</h2>
             {adding && (
-              <div className="mt-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+              <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
                 <AddWebsiteForm
                   onAdded={(website) => {
                     setWebsites((list) => [...list, website]);
@@ -218,7 +218,7 @@ export default function WebsiteTestingPage() {
                   <button
                     type="button"
                     onClick={() => setMode("auto")}
-                    className={`rounded-[10px] border p-3 text-left transition-colors ${
+                    className={`rounded-xl border p-3 text-left transition-colors ${
                       mode === "auto"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
@@ -232,7 +232,7 @@ export default function WebsiteTestingPage() {
                   <button
                     type="button"
                     onClick={() => setMode("nl")}
-                    className={`rounded-[10px] border p-3 text-left transition-colors ${
+                    className={`rounded-xl border p-3 text-left transition-colors ${
                       mode === "nl"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
@@ -298,7 +298,7 @@ export default function WebsiteTestingPage() {
                 onChange={(e) => setSuiteName(e.target.value)}
                 placeholder="Name of this set, such as Sign up flow"
               />
-              <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
                 <Input
                   value={caseName}
                   onChange={(e) => setCaseName(e.target.value)}

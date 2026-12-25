@@ -74,7 +74,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
         actions={
           <Link
             href="/app/testing"
-            className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
           >
             <Play className="h-4 w-4" />
             Run a test
@@ -90,7 +90,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               <li key={step.label}>
                 <Link
                   href={step.href}
-                  className={`flex items-center gap-3 rounded-[10px] border px-3 py-3 text-sm font-semibold hover:border-[var(--accent)] ${
+                  className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-sm font-semibold hover:border-[var(--accent)] ${
                     step === nextStep ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)]"
                   }`}
                 >
@@ -191,7 +191,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 action={
                   <Link
                     href="/app/testing"
-                    className="inline-flex h-10 items-center rounded-[10px] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--on-accent)]"
+                    className="inline-flex h-10 items-center rounded-full bg-[var(--accent)] px-3 text-xs font-medium text-[var(--on-accent)]"
                   >
                     Run First Test
                   </Link>

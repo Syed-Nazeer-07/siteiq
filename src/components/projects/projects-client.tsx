@@ -153,7 +153,7 @@ export function ProjectsClient({
       </div>
 
       {error && (
-        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -342,7 +342,7 @@ export function ProjectsClient({
             />
           </div>
 
-          <label className="flex items-start gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
+          <label className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
             <input
               type="checkbox"
               checked={ownershipConfirmed && isAuthorized}
@@ -362,7 +362,7 @@ export function ProjectsClient({
           </label>
 
           {ownershipConfirmed && isAuthorized && (
-            <div className="grid gap-3 rounded-[10px] border border-[var(--border)] p-3 sm:grid-cols-2">
+            <div className="grid gap-3 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-muted)]">
                   Test Login Email (optional)
