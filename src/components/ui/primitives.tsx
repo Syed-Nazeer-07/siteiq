@@ -17,18 +17,18 @@ export function Button({
   size?: "sm" | "md" | "lg";
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+    "inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-all duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
   const variants = {
-    primary: "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
+    primary: "bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]",
     secondary:
       "bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--surface-muted)]",
     ghost: "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-muted)]",
     danger: "bg-[var(--danger)] text-white hover:opacity-90",
   };
   const sizes = {
-    sm: "h-8 px-3 text-xs",
-    md: "h-9 px-4 text-sm",
-    lg: "h-11 px-5 text-sm",
+    sm: "h-9 px-3 text-[13px]",
+    md: "h-10 px-4 text-sm",
+    lg: "h-12 px-6 text-base",
   };
   return (
     <button className={cn(base, variants[variant], sizes[size], className)} {...props}>
@@ -44,7 +44,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
+        "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -59,7 +59,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
+        "w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -75,7 +75,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-9 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
+        "h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -95,26 +95,26 @@ export function StatusBadge({
   const s = status.toLowerCase();
   let tone = "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]";
   if (["completed", "passed", "healthy", "resolved", "online", "true"].includes(s)) {
-    tone = "border-emerald-500/25 bg-[var(--success-soft)] text-[var(--success)]";
+    tone = "border-[var(--success)]/30 bg-[var(--success-soft)] text-[var(--success)]";
   } else if (["running", "queued", "changed", "info"].includes(s)) {
-    tone = "border-blue-500/25 bg-[var(--accent-soft)] text-[var(--accent)]";
+    tone = "border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]";
   } else if (["paused", "degraded", "medium", "warning"].includes(s)) {
-    tone = "border-amber-500/25 bg-[var(--warning-soft)] text-[var(--warning)]";
+    tone = "border-[var(--warning)]/30 bg-[var(--warning-soft)] text-[var(--warning)]";
   } else if (
     ["failed", "down", "critical", "high", "error", "blocked_by_captcha", "stopped"].includes(s)
   ) {
-    tone = "border-red-500/25 bg-[var(--danger-soft)] text-[var(--danger)]";
+    tone = "border-[var(--danger)]/30 bg-[var(--danger-soft)] text-[var(--danger)]";
   }
 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wide",
+        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
         tone,
         className
       )}
     >
-      {status.replace(/_/g, " ")}
+      {status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}
     </span>
   );
 }
@@ -129,7 +129,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-[0_1px_2px_rgba(15,23,42,0.03)]",
+        "rounded-[14px] border border-[var(--border)] bg-[var(--surface)]",
         className
       )}
     >
@@ -150,8 +150,8 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]">
+    <div className="flex flex-col items-center justify-center rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-6 py-12 text-center">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]">
         {icon}
       </div>
       <h3 className="text-sm font-medium text-[var(--text)]">{title}</h3>

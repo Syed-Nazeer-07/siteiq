@@ -130,9 +130,9 @@ export function MonitoringClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Website Monitoring</h1>
+          <h1 className="text-3xl font-bold">Monitors</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Scheduled checks for uptime, HTTP status, response time, TLS/SSL expiration, content changes, and test regressions.
+            Checks your site on a schedule for downtime, slow responses, certificate expiry and content changes.
           </p>
         </div>
         <Button
@@ -148,7 +148,7 @@ export function MonitoringClient({
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-500/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -178,11 +178,11 @@ export function MonitoringClient({
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{cfg.name}</span>
                     <StatusBadge status={cfg.last_status ?? "pending"} />
-                    <span className="font-mono text-[11px] uppercase text-[var(--text-subtle)]">
+                    <span className="font-mono text-xs uppercase text-[var(--text-subtle)]">
                       {cfg.check_type} · every {cfg.frequency_minutes}m
                     </span>
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+                  <div className="mt-1 font-mono text-xs text-[var(--text-muted)]">
                     {cfg.last_response_ms !== null ? `Last latency: ${cfg.last_response_ms}ms · ` : ""}
                     {cfg.ssl_expires_at
                       ? `SSL expires: ${formatUtcDate(cfg.ssl_expires_at)} · `
@@ -223,7 +223,7 @@ export function MonitoringClient({
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
+              <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
                 <tr>
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5">HTTP</th>
@@ -254,7 +254,7 @@ export function MonitoringClient({
                             ? "Performance regression"
                             : "OK")}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-[var(--text-subtle)]">
+                    <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-subtle)]">
                       {formatUtcDateTime(ev.checked_at)}
                     </td>
                   </tr>
@@ -269,7 +269,7 @@ export function MonitoringClient({
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title="Configure Monitor"
-        description="Checks run automatically via the background worker or immediately on demand."
+        description="Checks run on schedule, or right away when you ask."
       >
         <form onSubmit={createMonitor} className="space-y-4">
           <div>

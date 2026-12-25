@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { getDb, isSupabaseConfigured, type UserRecord, type WorkspaceRecord, type WorkspaceRole } from "@/lib/db";
 import { generateSessionToken, hashToken } from "./crypto";
+import { getMissingConfig } from "@/lib/config";
 
 export const SESSION_COOKIE_NAME = "siteiq_session";
 export const REFRESH_COOKIE_NAME = "siteiq_refresh";
@@ -96,6 +97,8 @@ export async function clearSessionCookies(): Promise<void> {
 }
 
 export async function getAuthContext(req?: Request): Promise<AuthenticatedContext | null> {
+  // Public pages must still render when the deployment has no database yet.
+  if (getMissingConfig().length > 0) return null;
   const db = getDb();
   let token: string | undefined;
   let refreshToken: string | undefined;

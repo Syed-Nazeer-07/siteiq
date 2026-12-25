@@ -65,7 +65,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Test History</h1>
+          <h1 className="text-3xl font-bold">Test History</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Browse historical runs, inspect performance trends, and compare sessions for regressions.
           </p>
@@ -168,7 +168,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
       ) : (
         <Panel className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
+            <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
               <tr>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Target URL</th>
@@ -198,7 +198,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                   <td className="px-4 py-3 font-mono text-[var(--text-muted)]">
                     {run.metrics_json?.loadEventMs ? `${run.metrics_json.loadEventMs}ms` : "—"}
                   </td>
-                  <td className="px-4 py-3 font-mono text-[11px] text-[var(--text-subtle)]">
+                  <td className="px-4 py-3 font-mono text-xs text-[var(--text-subtle)]">
                     {formatUtcDateTime(run.created_at)}
                   </td>
                   <td className="px-4 py-3 text-right">

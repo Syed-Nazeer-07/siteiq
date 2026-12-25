@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/session";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getMissingConfig, SETUP_MESSAGE } from "@/lib/config";
 
 const SignupSchema = z.object({
   email: z.string().email(),
@@ -18,6 +19,9 @@ const SignupSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  if (getMissingConfig().length > 0) {
+    return NextResponse.json({ error: SETUP_MESSAGE }, { status: 503 });
+  }
   const ip = req.headers.get("x-forwarded-for") ?? "local";
   const rl = await checkRateLimit(`signup:${ip}`, 15, 60_000);
   if (!rl.allowed) {
@@ -38,6 +42,7 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
+  const workspaceName = body.workspaceName ?? `${body.name.trim().split(/\s+/)[0]}'s workspace`;
 
   if (isSupabaseConfigured()) {
     const adminClient = createClient(
@@ -90,23 +95,20 @@ export async function POST(req: Request) {
       signedIn.session.refresh_token
     );
 
-    let workspace = null;
-    if (body.workspaceName) {
-      workspace = await db.createWorkspace({
-        name: body.workspaceName,
-        slug: slugifyWorkspaceName(body.workspaceName),
-        owner_id: user.id,
-      });
-      await setActiveWorkspaceCookie(workspace.id);
-      await db.createAuditLog({
-        workspace_id: workspace.id,
-        user_id: user.id,
-        action: "workspace.created",
-        resource_type: "workspace",
-        resource_id: workspace.id,
-        ip_address: ip,
-      });
-    }
+    const workspace = await db.createWorkspace({
+      name: workspaceName,
+      slug: slugifyWorkspaceName(workspaceName),
+      owner_id: user.id,
+    });
+    await setActiveWorkspaceCookie(workspace.id);
+    await db.createAuditLog({
+      workspace_id: workspace.id,
+      user_id: user.id,
+      action: "workspace.created",
+      resource_type: "workspace",
+      resource_id: workspace.id,
+      ip_address: ip,
+    });
 
     return NextResponse.json(
       {
@@ -134,23 +136,20 @@ export async function POST(req: Request) {
     auth_provider: "email",
   });
 
-  let workspace = null;
-  if (body.workspaceName) {
-    workspace = await db.createWorkspace({
-      name: body.workspaceName,
-      slug: slugifyWorkspaceName(body.workspaceName),
-      owner_id: user.id,
-    });
-    await setActiveWorkspaceCookie(workspace.id);
-    await db.createAuditLog({
-      workspace_id: workspace.id,
-      user_id: user.id,
-      action: "workspace.created",
-      resource_type: "workspace",
-      resource_id: workspace.id,
-      ip_address: ip,
-    });
-  }
+  const workspace = await db.createWorkspace({
+    name: workspaceName,
+    slug: slugifyWorkspaceName(workspaceName),
+    owner_id: user.id,
+  });
+  await setActiveWorkspaceCookie(workspace.id);
+  await db.createAuditLog({
+    workspace_id: workspace.id,
+    user_id: user.id,
+    action: "workspace.created",
+    resource_type: "workspace",
+    resource_id: workspace.id,
+    ip_address: ip,
+  });
 
   const { token } = await createLocalSessionCookie(
     user.id,

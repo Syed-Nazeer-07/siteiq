@@ -3,13 +3,18 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { Button, Input } from "@/components/ui/primitives";
 
 type AuthMode = "login" | "signup" | "reset";
 
-export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
+export function AuthForm({
+  oauthConfigured,
+  setupMessage,
+}: {
+  oauthConfigured: boolean;
+  setupMessage: string | null;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const modeParam = params.get("mode");
@@ -64,7 +69,7 @@ export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
           setError(data.error ?? "Account creation failed.");
           return;
         }
-        router.push(data.workspace ? "/onboarding?step=2" : "/onboarding");
+        router.push(data.workspace ? "/app/testing" : "/onboarding");
         router.refresh();
       } else if (mode === "reset") {
         if (!resetTokenSent) {
@@ -106,7 +111,7 @@ export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
         }
       }
     } catch {
-      setError("Network error while communicating with SiteIQ.");
+      setError("Could not reach SiteIQ. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -119,225 +124,141 @@ export function AuthForm({ oauthConfigured }: { oauthConfigured: boolean }) {
     if (res.ok && data.url) {
       window.location.href = data.url;
     } else {
-      setError(data.error ?? "Google OAuth is not configured in this environment.");
+      setError(data.error ?? "Google sign-in is not available here. Use your email instead.");
     }
   };
 
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setError(null);
+    setNotice(null);
+  };
+
+  const action =
+    mode === "login"
+      ? "Sign in"
+      : mode === "signup"
+        ? "Create account"
+        : resetTokenSent
+          ? "Update password"
+          : "Send reset code";
+
+  const textLink = "font-semibold text-[var(--accent)] hover:underline";
+
   return (
-    <div className="grid min-h-screen lg:grid-cols-12">
-      {/* Left Distinct Auth Architectural Panel */}
-      <div className="hidden flex-col justify-between border-r border-[var(--border)] bg-[var(--bg-subtle)] p-10 lg:col-span-5 lg:flex">
-        <div>
-          <Link href="/">
-            <SiteIQLogo />
-          </Link>
-          <div className="mt-12 max-w-sm">
-            <p className="font-mono text-xs uppercase tracking-wider text-[var(--accent)]">
-              Workspace Access
-            </p>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-[var(--text)]">
-              Deterministic browser testing and competitive telemetry
-            </h1>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--text-muted)]">
-              Every project, credential, and test artifact is strictly isolated at the workspace
-              boundary with server-side authorization and audit logging.
-            </p>
-          </div>
-        </div>
+    <div className="flex min-h-screen flex-col items-center bg-[var(--band)] px-4 py-10 sm:justify-center">
+      <Link href="/" aria-label="SiteIQ home" className="mb-6 text-[var(--on-band)]">
+        <SiteIQLogo size={32} />
+      </Link>
 
-        <div className="space-y-4 border-t border-[var(--border)] pt-6 text-xs text-[var(--text-muted)]">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span>SSRF-guarded browser workers block internal networks and metadata IPs.</span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span>Test credentials are encrypted with AES-256-GCM and redacted from logs.</span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span>Signed HTTP-only session cookies with scrypt password hashing.</span>
-          </div>
-        </div>
-      </div>
+      <main className="w-full max-w-md rounded-2xl bg-[var(--surface)] p-6 sm:p-8">
+        <h1 className="text-2xl font-bold">
+          {mode === "login" ? "Sign in" : mode === "signup" ? "Create your free account" : "Reset your password"}
+        </h1>
 
-      {/* Right Auth Form Panel */}
-      <div className="flex flex-col justify-center px-6 py-12 lg:col-span-7">
-        <div className="mx-auto w-full max-w-sm">
-          <div className="mb-8 lg:hidden">
-            <Link href="/">
-              <SiteIQLogo />
-            </Link>
-          </div>
+        {setupMessage && (
+          <p role="status" className="mt-4 rounded-[10px] bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]">
+            {setupMessage}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mt-4 rounded-[10px] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="mt-4 rounded-[10px] bg-[var(--success-soft)] px-3 py-2 text-sm text-[var(--success)]">
+            {notice}
+            {devResetToken && " The code has been filled in for you."}
+          </p>
+        )}
 
-          <div className="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
-            {(
-              [
-                { id: "login", label: "Sign In" },
-                { id: "signup", label: "Create Account" },
-                { id: "reset", label: "Recovery" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setMode(tab.id);
-                  setError(null);
-                  setNotice(null);
-                }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
-                  mode === tab.id
-                    ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <h2 className="mt-6 text-xl font-semibold tracking-tight">
-            {mode === "login"
-              ? "Sign in to SiteIQ"
-              : mode === "signup"
-                ? "Create your SiteIQ account"
-                : "Reset account password"}
-          </h2>
-
-          {error && (
-            <div className="mt-4 rounded-md border border-red-500/30 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div className="mt-4 rounded-md border border-emerald-500/30 bg-[var(--success-soft)] px-3 py-2 text-xs text-[var(--success)]">
-              {notice}
-              {devResetToken && (
-                <div className="mt-1 font-mono text-[11px]">
-                  Local dev token populated below.
-                </div>
-              )}
-            </div>
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {mode === "signup" && (
+            <label className="block space-y-1.5 text-sm font-semibold">
+              <span>Your name</span>
+              <Input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+            </label>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            {mode === "signup" && (
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                  Full Name
-                </label>
-                <Input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Alex Rivera"
-                  autoComplete="name"
-                />
-              </div>
-            )}
+          <label className="block space-y-1.5 text-sm font-semibold">
+            <span>Email</span>
+            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          </label>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                Work Email
-              </label>
+          {mode === "reset" && resetTokenSent && (
+            <label className="block space-y-1.5 text-sm font-semibold">
+              <span>Reset code from your email</span>
+              <Input required value={resetToken} onChange={(e) => setResetToken(e.target.value)} />
+            </label>
+          )}
+
+          {(mode !== "reset" || resetTokenSent) && (
+            <label className="block space-y-1.5 text-sm font-semibold">
+              <span>{mode === "reset" ? "New password" : "Password"}</span>
               <Input
-                type="email"
+                type="password"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                autoComplete="email"
+                minLength={mode === "login" ? 1 : 8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === "login" ? "" : "At least 8 characters"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
               />
-            </div>
+            </label>
+          )}
 
-            {mode === "reset" && resetTokenSent && (
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                  Reset Token
-                </label>
-                <Input
-                  required
-                  value={resetToken}
-                  onChange={(e) => setResetToken(e.target.value)}
-                  placeholder="Paste recovery token"
-                />
-              </div>
-            )}
+          {mode === "signup" && (
+            <label className="block space-y-1.5 text-sm font-semibold">
+              <span>
+                Team or project name <span className="font-normal text-[var(--text-subtle)]">(optional)</span>
+              </span>
+              <Input value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} />
+            </label>
+          )}
 
-            {(mode !== "reset" || resetTokenSent) && (
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                  {mode === "reset" ? "New Password" : "Password"}
-                </label>
-                <Input
-                  type="password"
-                  required
-                  minLength={mode === "login" ? 1 : 8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === "login" ? "Enter password" : "Minimum 8 characters"}
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
-                />
-              </div>
-            )}
+          <Button type="submit" size="lg" className="w-full" disabled={loading || Boolean(setupMessage)}>
+            {loading ? "One moment" : action}
+          </Button>
+        </form>
 
-            {mode === "signup" && (
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                  Workspace Name <span className="text-[var(--text-subtle)]">(optional)</span>
-                </label>
-                <Input
-                  value={workspaceName}
-                  onChange={(e) => setWorkspaceName(e.target.value)}
-                  placeholder="Acme Engineering"
-                />
-              </div>
-            )}
+        {mode !== "reset" && oauthConfigured && !setupMessage && (
+          <Button type="button" variant="secondary" className="mt-3 w-full" onClick={handleGoogleOAuth}>
+            Continue with Google
+          </Button>
+        )}
 
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading
-                ? "Processing..."
-                : mode === "login"
-                  ? "Sign In"
-                  : mode === "signup"
-                    ? "Create Account"
-                    : resetTokenSent
-                      ? "Update Password"
-                      : "Request Reset Token"}
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </form>
-
-          {mode !== "reset" && (
-            <div className="mt-6 border-t border-[var(--border)] pt-5">
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={handleGoogleOAuth}
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M21.35 11.1H12v3.2h5.35c-.45 2.3-2.4 3.8-5.35 3.8a6.1 6.1 0 1 1 0-12.2c1.5 0 2.9.55 3.95 1.5l2.3-2.3A9.5 9.5 0 1 0 12 21.5c5.5 0 9.55-3.85 9.55-9.3 0-.65-.05-1.1-.2-1.1Z"
-                  />
-                </svg>
-                Continue with Google
-              </Button>
-              {!oauthConfigured ? (
-                <p className="mt-2 text-center text-[11px] text-[var(--text-subtle)]">
-                  Google OAuth activates automatically when Supabase Auth credentials are set.
-                </p>
-              ) : (
-                <p className="mt-2 text-center text-[11px] text-[var(--text-subtle)]">
-                  Authenticates via Supabase PKCE OAuth callback (Google provider required in Supabase Auth).
-                </p>
-              )}
-            </div>
+        <div className="mt-6 space-y-2 border-t border-[var(--border)] pt-5 text-sm text-[var(--text-muted)]">
+          {mode === "login" ? (
+            <>
+              <p>
+                New to SiteIQ?{" "}
+                <button type="button" className={textLink} onClick={() => switchMode("signup")}>
+                  Create an account
+                </button>
+              </p>
+              <p>
+                <button type="button" className={textLink} onClick={() => switchMode("reset")}>
+                  Forgot your password?
+                </button>
+              </p>
+            </>
+          ) : (
+            <p>
+              <button type="button" className={textLink} onClick={() => switchMode("login")}>
+                Back to sign in
+              </button>
+            </p>
           )}
         </div>
-      </div>
+      </main>
+
+      <p className="mt-6 text-sm text-[var(--on-band-muted)]">
+        Just want a quick look?{" "}
+        <Link href="/" className="font-semibold text-[var(--on-band)] underline">
+          Check a site without an account
+        </Link>
+      </p>
     </div>
   );
 }

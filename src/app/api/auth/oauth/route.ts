@@ -3,8 +3,12 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { CookiePkceStorage, PKCE_COOKIE_NAME } from "@/lib/auth/pkce-storage";
 import { isSupabaseConfigured } from "@/lib/db";
+import { getMissingConfig, SETUP_MESSAGE } from "@/lib/config";
 
 export async function GET(req: Request) {
+  if (getMissingConfig().length > 0) {
+    return NextResponse.json({ error: SETUP_MESSAGE }, { status: 503 });
+  }
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       {

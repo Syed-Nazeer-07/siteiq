@@ -4,6 +4,7 @@ import { z } from "zod";
 import { generateSessionToken, hashPassword, hashToken } from "@/lib/auth/crypto";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getMissingConfig, SETUP_MESSAGE } from "@/lib/config";
 
 const RequestResetSchema = z.object({
   email: z.string().email(),
@@ -15,6 +16,9 @@ const ConfirmResetSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  if (getMissingConfig().length > 0) {
+    return NextResponse.json({ error: SETUP_MESSAGE }, { status: 503 });
+  }
   const ip = req.headers.get("x-forwarded-for") ?? "local";
   const rl = await checkRateLimit(`reset:${ip}`, 10, 60_000);
   if (!rl.allowed) {

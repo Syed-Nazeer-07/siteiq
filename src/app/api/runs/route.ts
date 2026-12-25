@@ -4,6 +4,7 @@ import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
 import { checkDestructiveInstruction } from "@/lib/security/action-guard";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { kickQueue } from "@/lib/jobs/kick";
 
 const CreateRunSchema = z.object({
   websiteId: z.string().min(1),
@@ -13,6 +14,8 @@ const CreateRunSchema = z.object({
   timeoutMs: z.number().int().min(5000).max(300000).optional(),
   maxRetries: z.number().int().min(0).max(3).optional(),
 });
+
+export const maxDuration = 300;
 
 export async function GET(req: Request) {
   const guard = await requireApiAuth(req, { minRole: "viewer" });
@@ -112,5 +115,6 @@ export async function POST(req: Request) {
     metadata_json: { mode: run.mode, targetUrl: run.target_url },
   });
 
+  kickQueue();
   return NextResponse.json({ run }, { status: 201 });
 }

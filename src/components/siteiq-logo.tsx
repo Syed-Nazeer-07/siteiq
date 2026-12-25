@@ -1,7 +1,8 @@
 import React from "react";
 
+/** A lens over an address bar: SiteIQ looks closely at pages. */
 export function SiteIQLogo({
-  size = 24,
+  size = 26,
   showWordmark = true,
   className = "",
 }: {
@@ -10,37 +11,14 @@ export function SiteIQLogo({
   className?: string;
 }) {
   return (
-    <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 28 28"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <rect
-          x="1.5"
-          y="1.5"
-          width="25"
-          height="25"
-          rx="6"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          className="text-[var(--text)]"
-        />
-        <path
-          d="M8.5 14L12.25 17.75L19.75 10.25"
-          stroke="#2563EB"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="20.5" cy="20.5" r="2" fill="currentColor" className="text-[var(--text)]" />
+    <span className={`inline-flex select-none items-center gap-2 ${className}`}>
+      <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true" className="shrink-0">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" />
+        <path d="M18.8 18.8L25 25" stroke="var(--signal)" strokeWidth="3.5" strokeLinecap="round" />
+        <path d="M8 12h8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
       {showWordmark && (
-        <span className="text-[15px] font-semibold tracking-tight text-[var(--text)]">
+        <span className="font-[family-name:var(--font-display-face)] text-lg font-bold tracking-tight">
           SiteIQ
         </span>
       )}

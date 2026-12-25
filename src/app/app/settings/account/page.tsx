@@ -58,19 +58,19 @@ export default function AccountSettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Account Settings</h1>
+        <h1 className="text-3xl font-bold">Account Settings</h1>
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Manage your profile, password, appearance theme, and active session.
         </p>
       </div>
 
       {message && (
-        <div className="rounded-md border border-emerald-500/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
+        <div className="rounded-[10px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
           {message}
         </div>
       )}
       {error && (
-        <div className="rounded-md border border-red-500/30 bg-[var(--danger-soft)] px-4 py-2 text-xs text-[var(--danger)]">
+        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}

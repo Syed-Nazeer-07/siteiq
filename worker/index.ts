@@ -1,9 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getBrowserProvider } from "../src/lib/browser";
-import { executeCompetitorSnapshotJob } from "../src/lib/competitors/runner";
-import { getDb, isSupabaseConfigured, type TestRunRecord, type WebsiteSnapshotRecord } from "../src/lib/db";
+import { getDb, isSupabaseConfigured } from "../src/lib/db";
+import { runSnapshotJob, runTestJob } from "../src/lib/jobs/execute";
 import { runMonitoringCheck } from "../src/lib/monitoring/checker";
 
 function loadEnvLocal(): void {
@@ -56,105 +55,6 @@ async function sendHeartbeat() {
     });
   } catch (err) {
     console.error("[worker] heartbeat error:", err);
-  }
-}
-
-async function runTestJob(run: TestRunRecord): Promise<void> {
-  const db = getDb();
-  const timeoutMs = Math.max(
-    5000,
-    run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120_000)
-  );
-  console.log(
-    `[worker] Claimed test_run ${run.id} (attempt ${run.attempt_count}/${
-      run.max_retries + 1
-    }, timeout=${timeoutMs}ms, mode=${run.mode}) -> ${run.target_url}`
-  );
-
-  const abortController = new AbortController();
-  const leaseTimer = setInterval(() => {
-    void db.renewRunLease(run.id, LEASE_SECONDS).catch(() => {});
-  }, 15_000);
-
-  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
-
-  try {
-    const website = await db.getWebsite(run.workspace_id, run.website_id);
-    if (!website) {
-      await db.updateTestRun(run.id, {
-        status: "failed",
-        lease_expires_at: null,
-        current_action: "Website record missing",
-        summary: "Target website no longer exists in workspace.",
-        completed_at: new Date().toISOString(),
-      });
-      return;
-    }
-
-    const testCases = run.suite_id
-      ? await db.listTestCases(run.workspace_id, run.suite_id)
-      : [];
-
-    const provider = getBrowserProvider(run.provider);
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutHandle = setTimeout(() => {
-        abortController.abort();
-        reject(new Error(`Execution timeout exceeded (${timeoutMs}ms)`));
-      }, timeoutMs);
-    });
-
-    const result = await Promise.race([
-      provider.executeTestRun({
-        run,
-        website,
-        testCases,
-        abortSignal: abortController.signal,
-      }),
-      timeoutPromise,
-    ]);
-
-    await db.updateTestRun(run.id, { lease_expires_at: null });
-    console.log(
-      `[worker] Finished test_run ${run.id}: status=${result.status} score=${result.healthScore}`
-    );
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Unhandled worker failure";
-    console.error(`[worker] Error in test_run ${run.id}:`, msg);
-
-    const latest = await db.getTestRunByIdUnsafe(run.id);
-    if (latest && latest.attempt_count <= latest.max_retries && !msg.includes("timeout")) {
-      const requeued = await db.requeueRunForRetry(run.id, msg);
-      if (requeued) {
-        console.log(`[worker] Re-queued test_run ${run.id} for automatic retry.`);
-        return;
-      }
-    }
-
-    await db.updateTestRun(run.id, {
-      status: "failed",
-      lease_expires_at: null,
-      current_action: msg.includes("timeout") ? "Execution timed out" : "Worker error",
-      summary: msg,
-      completed_at: new Date().toISOString(),
-    });
-  } finally {
-    clearInterval(leaseTimer);
-    if (timeoutHandle) clearTimeout(timeoutHandle);
-  }
-}
-
-async function runSnapshotJob(snap: WebsiteSnapshotRecord): Promise<void> {
-  const db = getDb();
-  console.log(`[worker] Capturing competitor snapshot ${snap.id} -> ${snap.url}`);
-  try {
-    await executeCompetitorSnapshotJob(snap);
-    console.log(`[worker] Finished snapshot ${snap.id}`);
-  } catch (err) {
-    console.error(`[worker] Snapshot error ${snap.id}:`, err);
-    await db.updateWebsiteSnapshot(snap.id, {
-      status: "failed",
-      raw_text: err instanceof Error ? err.message : "Snapshot worker failure",
-    });
   }
 }
 

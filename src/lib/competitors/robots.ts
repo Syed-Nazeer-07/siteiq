@@ -1,3 +1,4 @@
+import { safeFetch } from "@/lib/security/safe-fetch";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
 
 export interface RobotsCheckResult {
@@ -20,17 +21,14 @@ export async function checkRobotsTxtAllowed(targetUrl: string): Promise<RobotsCh
   }
 
   try {
-    const res = await fetch(robotsUrl, {
-      headers: { "User-Agent": "SiteIQBot/1.0 (+https://siteiq.local/bot)" },
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await safeFetch(robotsUrl, { userAgent: "SiteIQBot/1.0", timeoutMs: 5000 });
 
-    if (!res.ok) {
+    if (res.status < 200 || res.status >= 300) {
       // No robots.txt (404 etc.) -> permitted by standard convention
       return { allowed: true };
     }
 
-    const body = await res.text();
+    const body = res.body;
     const lines = body.split(/\r?\n/);
     let appliesToUs = false;
     const disallowRules: string[] = [];

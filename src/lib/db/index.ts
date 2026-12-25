@@ -1,6 +1,7 @@
 import type { SiteIQDatabase } from "./interface";
 import { SqliteSiteIQDatabase } from "./sqlite-adapter";
 import { SupabaseSiteIQDatabase } from "./supabase-adapter";
+import { getMissingConfig } from "@/lib/config";
 
 let cachedDb: SiteIQDatabase | null = null;
 
@@ -21,6 +22,10 @@ export function getDb(): SiteIQDatabase {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
   } else {
+    const missing = getMissingConfig();
+    if (missing.length > 0) {
+      throw new Error(`Database is not configured. Missing settings: ${missing.join(", ")}`);
+    }
     cachedDb = new SqliteSiteIQDatabase();
   }
   return cachedDb;

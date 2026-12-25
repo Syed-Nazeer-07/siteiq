@@ -130,6 +130,12 @@ async function callJsonLlm(systemPrompt: string, userPrompt: string): Promise<st
 }
 
 function defaultCauseAndFix(finding: FindingRecord): { cause: string; fix: string } {
+  if (/mixed[- ]content/i.test(`${finding.title} ${finding.description}`)) {
+    return {
+      cause: "An HTTPS page asks for a file over plain HTTP, so the browser blocks it.",
+      fix: "Change the address in your page from http:// to https://, or host the file yourself.",
+    };
+  }
   switch (finding.category) {
     case "broken_link":
       return {

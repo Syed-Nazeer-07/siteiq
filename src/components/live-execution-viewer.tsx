@@ -27,6 +27,73 @@ interface StreamPayload {
   screenshots: ScreenshotRecord[];
 }
 
+const STEP_NAMES: Record<string, string> = {
+  navigate: "Open page",
+  audit_links: "Check links and images",
+  audit_accessibility: "Check accessibility",
+  audit_responsive: "Check screen sizes",
+};
+
+const stepName = (action: string) =>
+  STEP_NAMES[action] ?? action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
+
+/** The same problem on several pages is one thing to fix, so show it once. */
+function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isActive: boolean }) {
+  const groups = new Map<string, FindingRecord[]>();
+  for (const f of findings) {
+    const key = `${f.title}|${f.description}`;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  const rank = (f: FindingRecord) => SEVERITY_ORDER.indexOf(f.severity);
+  const sorted = [...groups.values()].sort((a, b) => rank(a[0]!) - rank(b[0]!));
+
+  return (
+    <Panel>
+      <h2 className="border-b border-[var(--border)] px-4 py-3 text-lg font-bold">
+        {sorted.length === 1 ? "1 issue to fix" : `${sorted.length} issues to fix`}
+      </h2>
+      {sorted.length === 0 ? (
+        <p className="p-4 text-sm text-[var(--text-muted)]">
+          {isActive ? "Issues are listed here when the run finishes." : "No issues found in this run."}
+        </p>
+      ) : (
+        <ul className="divide-y divide-[var(--border)]">
+          {sorted.map((group) => {
+            const first = group[0]!;
+            const pages = [...new Set(group.map((f) => f.page_url))];
+            return (
+              <li key={first.id} className="space-y-2 px-4 py-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={first.severity} />
+                  <span className="font-semibold">{first.title}</span>
+                </div>
+                <p className="break-words text-sm text-[var(--text-muted)]">{first.description}</p>
+                {first.ai_fix && (
+                  <p className="rounded-[10px] bg-[var(--bg-subtle)] px-3 py-2 text-sm">
+                    <span className="font-semibold">How to fix: </span>
+                    {first.ai_fix}
+                  </p>
+                )}
+                <details className="text-sm text-[var(--text-subtle)]">
+                  <summary>{pages.length === 1 ? "On 1 page" : `On ${pages.length} pages`}</summary>
+                  <ul className="mt-1 space-y-0.5 break-all font-mono text-xs">
+                    {pages.map((page) => (
+                      <li key={page}>{page}</li>
+                    ))}
+                  </ul>
+                  {first.selector && <p className="mt-1 break-all font-mono text-xs">Element: {first.selector}</p>}
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
 export function LiveExecutionViewer({
   runId,
   initialData,
@@ -116,7 +183,7 @@ export function LiveExecutionViewer({
 
   if (error) {
     return (
-      <div className="rounded-md border border-red-500/30 bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">
+      <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">
         {error}
       </div>
     );
@@ -185,21 +252,20 @@ export function LiveExecutionViewer({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <Radio className={`h-4 w-4 ${isActive ? "animate-pulse text-[var(--accent)]" : "text-[var(--text-subtle)]"}`} />
-            <h1 className="text-xl font-semibold tracking-tight">Live Execution Monitor</h1>
+            <h1 className="text-3xl font-bold">Test run</h1>
             <StatusBadge status={run.status} />
             {run.health_score !== null && (
               <span className="rounded border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-xs font-semibold">
                 {run.health_score}/100
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5 font-mono text-xs text-[var(--text-muted)]">
               <Clock className="h-3 w-3" />
               {mins}:{secs}
             </span>
           </div>
           <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
-            {run.target_url} · Mode: {run.mode} · Provider: {run.provider} · Attempt{" "}
-            {Math.max(1, run.attempt_count)}/{run.max_retries + 1} · Screenshot-based SSE monitoring
+            {run.target_url}
           </p>
         </div>
 
@@ -248,12 +314,12 @@ export function LiveExecutionViewer({
             ) : (
               <CheckCircle2 className="h-4 w-4 text-[var(--success)]" />
             )}
-            <span className="font-medium">Current Action:</span>
+            <span className="font-medium">Now:</span>
             <span className="font-mono text-[var(--text-muted)]">{run.current_action}</span>
           </div>
-          <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--text-subtle)]">
+          <div className="flex items-center gap-3 font-mono text-xs text-[var(--text-subtle)]">
             <span>
-              {steps.length} step(s) · {findings.length} finding(s) · {screenshots.length} frame(s)
+              {steps.length} steps, {findings.length} issues, {screenshots.length} screenshots
             </span>
             <button
               type="button"
@@ -289,7 +355,7 @@ export function LiveExecutionViewer({
           {/* Minimalist Browser Address Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-2.5 text-xs">
             <div className="flex min-w-0 items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--text)]">
+              <div className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-mono text-xs text-[var(--text)]">
                 {isHttps ? (
                   <Lock className="h-3 w-3 shrink-0 text-[var(--success)]" />
                 ) : (
@@ -300,17 +366,17 @@ export function LiveExecutionViewer({
                   {parsedPath}
                 </span>
               </div>
-              <span className="hidden font-mono text-[11px] text-[var(--text-subtle)] sm:inline">
+              <span className="hidden font-mono text-xs text-[var(--text-subtle)] sm:inline">
                 {selectedStep
                   ? `${selectedStep.viewport_width}x${selectedStep.viewport_height}`
                   : "1440x900"}
               </span>
             </div>
 
-            <div className="flex items-center gap-3 font-mono text-[11px]">
+            <div className="flex items-center gap-3 font-mono text-xs">
               {selectedStep && (
                 <span className="text-[var(--text-muted)]">
-                  Step {selectedStep.step_number}/{steps.length}: {selectedStep.action}
+                  Step {selectedStep.step_number} of {steps.length}: {stepName(selectedStep.action)}
                 </span>
               )}
               {selectedStep?.cursor_x !== null &&
@@ -328,7 +394,7 @@ export function LiveExecutionViewer({
               <div className="relative inline-block max-w-full overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)] shadow-xs">
                 <img
                   src={`/api/screenshots/${activeScreenshotId}`}
-                  alt={selectedStep?.action ?? "Execution viewport"}
+                  alt={selectedStep ? `Screenshot: ${stepName(selectedStep.action)}` : "Screenshot of the tested page"}
                   className="block max-h-[540px] w-auto object-contain"
                 />
                 {selectedStep?.cursor_x !== null &&
@@ -351,11 +417,11 @@ export function LiveExecutionViewer({
                       {isActive && (
                         <span className="absolute -inset-1.5 animate-ping rounded-full bg-[var(--accent)]/35" />
                       )}
-                      <span className="relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--accent)] text-[11px] font-bold text-white shadow-md">
+                      <span className="relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--accent)] text-xs font-bold text-[var(--on-accent)] shadow-md">
                         +
                       </span>
-                      <span className="ml-2 mt-1 hidden whitespace-nowrap rounded border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text)] shadow-xs sm:inline-block">
-                        {selectedStep.action}
+                      <span className="ml-2 mt-1 hidden whitespace-nowrap rounded border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-0.5 font-mono text-xs font-medium text-[var(--text)] shadow-xs sm:inline-block">
+                        {stepName(selectedStep.action)}
                       </span>
                     </div>
                   )}
@@ -364,15 +430,15 @@ export function LiveExecutionViewer({
               <EmptyState
                 icon={<Radio className="h-5 w-5" />}
                 title="Waiting for Playwright screenshot"
-                description="Real viewport screenshots appear automatically as the background worker executes each step."
+                description="Screenshots appear here as each step runs."
               />
             )}
           </div>
 
           {stepsWithFrames.length > 1 && (
             <div className="flex items-center gap-2 overflow-x-auto border-t border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-              <span className="shrink-0 font-mono text-[10px] uppercase text-[var(--text-subtle)]">
-                Frames
+              <span className="shrink-0 font-mono text-xs uppercase text-[var(--text-subtle)]">
+                Screenshots
               </span>
               {stepsWithFrames.map((s) => {
                 const active = selectedStep?.id === s.id;
@@ -389,7 +455,7 @@ export function LiveExecutionViewer({
                         ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/25"
                         : "border-[var(--border)] opacity-75 hover:opacity-100"
                     }`}
-                    title={`Step ${s.step_number}: ${s.action}`}
+                    title={`Step ${s.step_number}: ${stepName(s.action)}`}
                   >
                     <img
                       src={`/api/screenshots/${s.screenshot_id}`}
@@ -408,9 +474,9 @@ export function LiveExecutionViewer({
 
         <Panel className="flex min-w-0 flex-col lg:col-span-4">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5 text-xs font-semibold">
-            <span>Execution Timeline</span>
-            <span className="font-mono text-[10px] font-normal text-[var(--text-subtle)]">
-              Up/Down keys
+            <span>Steps</span>
+            <span className="font-mono text-xs font-normal text-[var(--text-subtle)]">
+              Use arrow keys
             </span>
           </div>
           <div
@@ -421,7 +487,7 @@ export function LiveExecutionViewer({
           >
             {steps.length === 0 ? (
               <div className="p-4 text-xs text-[var(--text-muted)]">
-                Queued for execution. Waiting for worker pickup...
+                Starting the browser. The first step appears in a few seconds.
               </div>
             ) : (
               steps.map((step) => (
@@ -438,14 +504,14 @@ export function LiveExecutionViewer({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium">
-                      {String(step.step_number).padStart(2, "0")} · {step.action}
+                      {step.step_number}. {stepName(step.action)}
                     </span>
                     <StatusBadge status={step.status} />
                   </div>
                   <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
                     {step.detail || step.target}
                   </div>
-                  <div className="mt-1 font-mono text-[10px] text-[var(--text-subtle)]">
+                  <div className="mt-1 font-mono text-xs text-[var(--text-subtle)]">
                     {step.duration_ms}ms
                     {step.screenshot_id ? " · frame attached" : ""}
                   </div>
@@ -458,7 +524,7 @@ export function LiveExecutionViewer({
 
       {run.summary && (
         <Panel className="p-4">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)]">
+          <div className="text-xs font-semibold r text-[var(--text-subtle)]">
             Run Summary & Evidence Analysis
           </div>
           <p className="mt-2 text-sm text-[var(--text)]">{run.summary}</p>
@@ -481,14 +547,14 @@ export function LiveExecutionViewer({
             {failureScreenshots.map((shot) => (
               <div
                 key={shot.id}
-                className="overflow-hidden rounded-md border border-red-500/30 bg-[var(--bg-subtle)]"
+                className="overflow-hidden rounded-[10px] border border-[var(--danger)]/30 bg-[var(--bg-subtle)]"
               >
                 <img
                   src={`/api/screenshots/${shot.id}`}
                   alt={shot.label}
                   className="h-36 w-full object-cover object-top"
                 />
-                <div className="px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+                <div className="px-2.5 py-1.5 font-mono text-xs text-[var(--text-muted)]">
                   {shot.label}
                 </div>
               </div>
@@ -497,39 +563,7 @@ export function LiveExecutionViewer({
         </Panel>
       )}
 
-      <Panel>
-        <div className="border-b border-[var(--border)] px-4 py-3 text-sm font-semibold">
-          Findings ({findings.length})
-        </div>
-        {findings.length === 0 ? (
-          <div className="p-4 text-xs text-[var(--text-muted)]">
-            {isActive ? "Collecting findings..." : "No issues detected during this run."}
-          </div>
-        ) : (
-          <div className="divide-y divide-[var(--border)]">
-            {findings.map((f) => (
-              <div key={f.id} className="space-y-1.5 px-4 py-3.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={f.severity} />
-                  <span className="font-mono text-xs text-[var(--text-subtle)]">{f.category}</span>
-                  <span className="text-sm font-medium">{f.title}</span>
-                </div>
-                <p className="text-xs text-[var(--text-muted)]">{f.description}</p>
-                <div className="font-mono text-[11px] text-[var(--text-subtle)]">
-                  URL: {f.page_url}
-                  {f.selector ? ` · Selector: ${f.selector}` : ""}
-                </div>
-                {f.ai_fix && (
-                  <div className="mt-1 rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-xs">
-                    <span className="font-semibold">Suggested Remediation: </span>
-                    <span className="text-[var(--text-muted)]">{f.ai_fix}</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
+      <FindingsList findings={findings} isActive={isActive} />
     </div>
   );
 }

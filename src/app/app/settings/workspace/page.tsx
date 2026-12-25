@@ -27,7 +27,6 @@ interface HealthBundle {
   emailConfigured: boolean;
   googleOAuthEnabled: boolean;
   secureSecretsConfigured: boolean;
-  workerOnline: boolean;
 }
 
 export default function WorkspaceSettingsPage() {
@@ -71,14 +70,14 @@ export default function WorkspaceSettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Workspace Settings</h1>
+        <h1 className="text-3xl font-bold">Workspace Settings</h1>
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Manage workspace profile, retention policies, members, monthly quotas, and audit logs.
         </p>
       </div>
 
       {savedMsg && (
-        <div className="rounded-md border border-emerald-500/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
+        <div className="rounded-[10px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
           {savedMsg}
         </div>
       )}
@@ -141,7 +140,7 @@ export default function WorkspaceSettingsPage() {
           )}
 
           {health && (
-            <div className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3 font-mono text-[11px] text-[var(--text-muted)]">
+            <div className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3 font-mono text-xs text-[var(--text-muted)]">
               <div>
                 Database: {health.databaseMode} · Storage: {health.storageMode} · Rate Limiter:{" "}
                 {health.rateLimiterBackend}
@@ -152,16 +151,8 @@ export default function WorkspaceSettingsPage() {
                 {health.secureSecretsConfigured ? "Production Hardened" : "Local Dev"}
               </div>
               <div>
-                AI Engine: {health.aiProvider} · Browser: {health.browserProvider} · Worker:{" "}
-                {health.workerOnline ? "Online" : "Offline"}
+                AI Engine: {health.aiProvider} · Browser: {health.browserProvider}
               </div>
-              {!health.workerOnline && (
-                <div className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-2.5 text-[11px] text-[var(--text-muted)]">
-                  Start the cloud-connected Playwright worker locally via{" "}
-                  <code className="font-semibold text-[var(--text)]">npm run worker</code> (auto-loads{" "}
-                  <code>.env.local</code>) or trigger the GitHub Actions worker drain workflow.
-                </div>
-              )}
             </div>
           )}
         </Panel>
@@ -192,7 +183,7 @@ export default function WorkspaceSettingsPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
+            <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
               <tr>
                 <th className="px-4 py-2.5">Action</th>
                 <th className="px-4 py-2.5">Resource</th>
@@ -206,7 +197,7 @@ export default function WorkspaceSettingsPage() {
                   <td className="px-4 py-2 font-mono text-[var(--text-muted)]">
                     {log.resource_type} {log.resource_id ? `(${log.resource_id.slice(0, 8)})` : ""}
                   </td>
-                  <td className="px-4 py-2 font-mono text-[11px] text-[var(--text-subtle)]">
+                  <td className="px-4 py-2 font-mono text-xs text-[var(--text-subtle)]">
                     {formatUtcDateTime(log.created_at)}
                   </td>
                 </tr>

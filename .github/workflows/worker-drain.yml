@@ -22,6 +22,7 @@ jobs:
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SERVICE_KEY" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Worker did not run::Supabase repository secrets are missing, so scheduled monitors were not checked."
             echo "Cloud Supabase secrets not configured in GitHub repository secrets; skipping scheduled worker drain."
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"

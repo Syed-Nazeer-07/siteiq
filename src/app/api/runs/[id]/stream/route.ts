@@ -1,5 +1,8 @@
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
+import { kickQueue } from "@/lib/jobs/kick";
+
+export const maxDuration = 300;
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +20,9 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
+  // Safety net: pick the run up again if the request that queued it was cut short.
+  if (initialRun.status === "queued") kickQueue();
+
   const encoder = new TextEncoder();
   let cancelled = false;
 
@@ -32,7 +38,7 @@ export async function GET(
       let lastFingerprint = "";
       let iterations = 0;
 
-      while (!cancelled && iterations < 600) {
+      while (!cancelled && iterations < 1100) {
         iterations += 1;
         const [run, steps, findings, screenshots] = await Promise.all([
           db.getTestRun(guard.workspaceId, id),

@@ -8,8 +8,14 @@ import {
 } from "@/lib/security/env";
 import { getRateLimiterBackend } from "@/lib/security/rate-limit";
 import { getStorageMode } from "@/lib/storage";
+import { getMissingConfig } from "@/lib/config";
+import { runsInline } from "@/lib/jobs/drain";
 
 export async function GET() {
+  const missing = getMissingConfig();
+  if (missing.length > 0) {
+    return NextResponse.json({ ok: false, missingSettings: missing }, { status: 503 });
+  }
   const db = getDb();
   const heartbeats = await db.listWorkerHeartbeats();
   const now = Date.now();
@@ -34,6 +40,7 @@ export async function GET() {
     googleOAuthEnabled: isSupabaseConfigured(),
     secureSecretsConfigured: secretsPresent,
     productionHardened: secConfig.ok,
+    execution: runsInline() ? "inline" : "worker",
     workerOnline: activeWorkers.length > 0,
     workers: activeWorkers,
   });

@@ -129,9 +129,9 @@ export function ProjectsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Projects & Websites</h1>
+          <h1 className="text-3xl font-bold">Websites</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Organize authorized target websites, ownership attestations, and encrypted test credentials.
+            The websites you are allowed to test, grouped into projects.
           </p>
         </div>
         <div className="flex gap-2">
@@ -153,7 +153,7 @@ export function ProjectsClient({
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-500/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -227,7 +227,7 @@ export function ProjectsClient({
                               <StatusBadge status="read_only" />
                             )}
                             {site.hasCredentials && (
-                              <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                              <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-muted)]">
                                 <Lock className="h-2.5 w-2.5" /> Encrypted Creds
                               </span>
                             )}
@@ -301,7 +301,7 @@ export function ProjectsClient({
         open={siteModal}
         onClose={() => setSiteModal(false)}
         title="Register Website"
-        description="URLs are validated against SSRF policies. Active form and login testing require ownership confirmation."
+        description="Only public websites can be added. Form and sign-in tests need you to confirm you own the site."
       >
         <form onSubmit={createWebsite} className="space-y-4">
           <div>
@@ -342,7 +342,7 @@ export function ProjectsClient({
             />
           </div>
 
-          <label className="flex items-start gap-2 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
+          <label className="flex items-start gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
             <input
               type="checkbox"
               checked={ownershipConfirmed && isAuthorized}
@@ -362,9 +362,9 @@ export function ProjectsClient({
           </label>
 
           {ownershipConfirmed && isAuthorized && (
-            <div className="grid gap-3 rounded-md border border-[var(--border)] p-3 sm:grid-cols-2">
+            <div className="grid gap-3 rounded-[10px] border border-[var(--border)] p-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
+                <label className="mb-1 block text-xs text-[var(--text-muted)]">
                   Test Login Email (optional)
                 </label>
                 <Input
@@ -374,7 +374,7 @@ export function ProjectsClient({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
+                <label className="mb-1 block text-xs text-[var(--text-muted)]">
                   Test Password (encrypted)
                 </label>
                 <Input

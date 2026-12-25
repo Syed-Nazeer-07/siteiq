@@ -3,6 +3,7 @@ import { executeCompetitorSnapshotJob, triggerCompetitorSnapshotNow } from "@/li
 import { normalizePageText } from "@/lib/competitors/normalizer";
 import { getDb, type MonitoringConfigRecord, type MonitoringEventRecord } from "@/lib/db";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
+import { safeFetch } from "@/lib/security/safe-fetch";
 import { dispatchWorkspaceAlert } from "./notifier";
 
 function inspectSslCertificate(
@@ -205,37 +206,10 @@ export async function runMonitoringCheck(
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const start = Date.now();
     try {
-      const res = await fetch(targetUrl, {
-        method: "GET",
-        redirect: "manual",
-        headers: { "User-Agent": "SiteIQ-Monitor/1.0 (+https://siteiq.local)" },
-        signal: AbortSignal.timeout(config.timeout_ms),
-      });
-      responseMs = Date.now() - start;
+      const res = await safeFetch(targetUrl, { timeoutMs: config.timeout_ms });
+      responseMs = res.ms;
       httpStatus = res.status;
-
-      // Validate redirect location if 3xx
-      if (res.status >= 300 && res.status < 400) {
-        const loc = res.headers.get("location");
-        if (loc) {
-          const resolvedLoc = new URL(loc, targetUrl).toString();
-          const redirCheck = await validateUrlWithDns(resolvedLoc);
-          if (!redirCheck.valid) {
-            fetchError = `Redirect blocked by SSRF policy: ${redirCheck.reason}`;
-            break;
-          }
-          const followRes = await fetch(resolvedLoc, {
-            method: "GET",
-            headers: { "User-Agent": "SiteIQ-Monitor/1.0 (+https://siteiq.local)" },
-            signal: AbortSignal.timeout(config.timeout_ms),
-          });
-          httpStatus = followRes.status;
-          responseMs = Date.now() - start;
-          bodyText = await followRes.text();
-        }
-      } else {
-        bodyText = await res.text();
-      }
+      bodyText = res.body;
 
       if (httpStatus < 500) {
         fetchError = null;

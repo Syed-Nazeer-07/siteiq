@@ -40,7 +40,7 @@ export function NotificationsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Notifications</h1>
+          <h1 className="text-3xl font-bold">Notifications</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Alerts from downtime incidents, SSL thresholds, test regressions, and competitor updates.
           </p>
@@ -89,7 +89,7 @@ export function NotificationsClient({
                   {!n.is_read && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
                 </div>
                 <p className="text-xs text-[var(--text-muted)]">{n.message}</p>
-                <div className="font-mono text-[11px] text-[var(--text-subtle)]">
+                <div className="font-mono text-xs text-[var(--text-subtle)]">
                   {formatUtcDateTime(n.created_at)}
                   {n.email_sent ? " · Email dispatched" : ""}
                 </div>

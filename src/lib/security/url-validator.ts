@@ -99,6 +99,31 @@ export function isPrivateOrReservedIp(ip: string): boolean {
   return true;
 }
 
+function isBlockedHostname(hostname: string): boolean {
+  return (
+    BLOCKED_HOSTNAMES.has(hostname) ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal")
+  );
+}
+
+/** Resolves a host to one address that is safe to connect to, or throws. */
+export async function resolvePublicHost(rawHost: string): Promise<string> {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, "");
+  const trusted = getAllowedTestHosts().has(host);
+  if (!trusted && isBlockedHostname(host)) throw new Error(`Blocked host "${host}"`);
+
+  const addresses = net.isIP(host)
+    ? [host]
+    : (await dns.lookup(host, { all: true })).map((record) => record.address);
+  if (addresses.length === 0) throw new Error(`No address for "${host}"`);
+  if (!trusted && addresses.some(isPrivateOrReservedIp)) {
+    throw new Error(`"${host}" points to a private or reserved address`);
+  }
+  return addresses.find((address) => net.isIPv4(address)) ?? addresses[0]!;
+}
+
 export function validateUrlSyntax(rawUrl: string): UrlValidationResult {
   let parsed: URL;
   try {
@@ -135,12 +160,7 @@ export function validateUrlSyntax(rawUrl: string): UrlValidationResult {
     };
   }
 
-  if (
-    BLOCKED_HOSTNAMES.has(hostname) ||
-    hostname.endsWith(".localhost") ||
-    hostname.endsWith(".local") ||
-    hostname.endsWith(".internal")
-  ) {
+  if (isBlockedHostname(hostname)) {
     return {
       valid: false,
       reason: `Hostname "${hostname}" is blocked by SSRF policy.`,

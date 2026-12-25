@@ -13,7 +13,6 @@ export async function getWorkspaceDashboardData(wsId: string) {
     events,
     notifications,
     reports,
-    heartbeats,
   ] = await Promise.all([
     db.listProjects(wsId),
     db.listWebsites(wsId),
@@ -25,13 +24,7 @@ export async function getWorkspaceDashboardData(wsId: string) {
     db.listMonitoringEvents(wsId, undefined, 30),
     db.listNotifications(wsId, { unreadOnly: true, limit: 20 }),
     db.listReports(wsId),
-    db.listWorkerHeartbeats(),
   ]);
-
-  const now = Date.now();
-  const workerOnline = heartbeats.some(
-    (h) => now - new Date(h.last_seen_at).getTime() < 20_000
-  );
 
   const scoredRuns = runsRes.items.filter((r) => r.health_score !== null);
   const avgHealthScore =
@@ -59,7 +52,6 @@ export async function getWorkspaceDashboardData(wsId: string) {
       uptimePct,
       unreadNotifications: notifications.length,
       reportsCount: reports.length,
-      workerOnline,
     },
     recentRuns: runsRes.items.slice(0, 8),
     recentFindings: openFindings.slice(0, 8),

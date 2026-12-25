@@ -130,6 +130,19 @@ Open `http://localhost:3000`, create an account at `/auth`, complete the guided 
 
 ---
 
+## How Tests Run
+
+Tests, competitor snapshots and "run now" monitor checks execute inside the web app, so no separate
+worker is needed. The landing page also has an account-free check of a single page (`/api/quick-check`).
+
+- Scheduled monitors run when something else is queued, from the daily Vercel cron at
+  `/api/cron/tick` (needs `CRON_SECRET`), or from the GitHub Actions workflow (needs Supabase secrets).
+- To use a standalone worker instead, set `SITEIQ_EXECUTION=worker` and run `npm run worker`.
+- Every outgoing request, including browser traffic and redirects, is checked when the connection is
+  made, and private addresses are refused.
+
+The sections below that describe the worker apply to `SITEIQ_EXECUTION=worker`.
+
 ## Environment Variables
 
 | Variable | Required | Default | Description |

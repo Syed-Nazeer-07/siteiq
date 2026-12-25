@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/session";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getMissingConfig, SETUP_MESSAGE } from "@/lib/config";
 
 const LoginSchema = z.object({
   email: z.string().email(),
@@ -16,6 +17,9 @@ const LoginSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  if (getMissingConfig().length > 0) {
+    return NextResponse.json({ error: SETUP_MESSAGE }, { status: 503 });
+  }
   const ip = req.headers.get("x-forwarded-for") ?? "local";
   const rl = await checkRateLimit(`login:${ip}`, 25, 60_000);
   if (!rl.allowed) {

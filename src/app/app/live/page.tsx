@@ -14,7 +14,7 @@ export default async function LiveIndexPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Live Execution</h1>
+        <h1 className="text-3xl font-bold">Live Execution</h1>
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Select an active or recent run to inspect real-time Playwright screenshots, cursor positions, and step logs.
         </p>
@@ -28,7 +28,7 @@ export default async function LiveIndexPage() {
           action={
             <Link
               href="/app/testing"
-              className="inline-flex h-9 items-center rounded-md bg-[var(--accent)] px-4 text-xs font-medium text-white"
+              className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent)] px-4 text-xs font-medium text-[var(--on-accent)]"
             >
               Start a Test Run
             </Link>
@@ -54,7 +54,7 @@ export default async function LiveIndexPage() {
               </div>
               <div className="text-right font-mono text-xs">
                 <div>{run.health_score !== null ? `${run.health_score}/100` : "—"}</div>
-                <div className="text-[11px] text-[var(--text-subtle)]">
+                <div className="text-xs text-[var(--text-subtle)]">
                   {new Date(run.created_at).toLocaleString()}
                 </div>
               </div>

@@ -3,6 +3,9 @@ import { requireApiAuth } from "@/lib/auth/guards";
 import { triggerCompetitorSnapshotNow } from "@/lib/competitors/queue";
 import { getDb } from "@/lib/db";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { kickQueue } from "@/lib/jobs/kick";
+
+export const maxDuration = 300;
 
 export async function POST(
   req: Request,
@@ -49,5 +52,6 @@ export async function POST(
     resource_id: snapshot.id,
   });
 
+  kickQueue();
   return NextResponse.json({ snapshot }, { status: 201 });
 }

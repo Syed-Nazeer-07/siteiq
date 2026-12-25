@@ -3,6 +3,9 @@ import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
 import { runMonitoringCheck } from "@/lib/monitoring/checker";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { kickQueue } from "@/lib/jobs/kick";
+
+export const maxDuration = 300;
 
 export async function POST(
   req: Request,
@@ -26,5 +29,6 @@ export async function POST(
 
   const event = await runMonitoringCheck(cfg);
   const updatedConfig = await db.getMonitoringConfig(guard.workspaceId, id);
+  kickQueue();
   return NextResponse.json({ event, config: updatedConfig });
 }

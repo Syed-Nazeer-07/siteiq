@@ -193,7 +193,7 @@ export function OnboardingWizard({
                   }`}
                 />
                 <div
-                  className={`text-[11px] font-medium ${
+                  className={`text-xs font-medium ${
                     active ? "text-[var(--text)]" : "text-[var(--text-subtle)]"
                   }`}
                 >
@@ -206,7 +206,7 @@ export function OnboardingWizard({
 
         <Panel className="p-6">
           {error && (
-            <div className="mb-4 rounded-md border border-red-500/30 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
+            <div className="mb-4 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
               {error}
             </div>
           )}
@@ -275,7 +275,7 @@ export function OnboardingWizard({
                   placeholder="https://example.com"
                 />
               </div>
-              <label className="flex items-start gap-2.5 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
+              <label className="flex items-start gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
                 <input
                   type="checkbox"
                   checked={ownershipConfirmed}

@@ -9,6 +9,7 @@ import { getDb, type FindingSeverity, type RunMetrics, type TestRunRecord } from
 import { checkDestructiveElementTarget, checkDestructiveInstruction } from "@/lib/security/action-guard";
 import { decryptSecretJson, redactSecrets } from "@/lib/security/redactor";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
+import { getEgressProxyUrl } from "@/lib/security/egress-proxy";
 import { saveArtifactBuffer } from "@/lib/storage";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
 import { compileNaturalLanguageTest, type CompiledStepAction } from "./nl-compiler";
@@ -86,11 +87,25 @@ function findCachedChromiumExecutable(): string | undefined {
 }
 
 async function launchIsolatedBrowser(): Promise<Browser> {
-  const executablePath = findCachedChromiumExecutable();
+  // All traffic goes through the checking proxy, including loopback ("<-loopback>").
+  const proxy = { server: await getEgressProxyUrl(), bypass: "<-loopback>" };
+  const webRtc = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
+
+  if (process.env.VERCEL) {
+    const { default: serverless } = await import("@sparticuz/chromium");
+    return chromium.launch({
+      headless: true,
+      proxy,
+      executablePath: await serverless.executablePath(),
+      args: [...serverless.args, webRtc],
+    });
+  }
+
   return chromium.launch({
     headless: true,
-    executablePath,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+    proxy,
+    executablePath: findCachedChromiumExecutable(),
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", webRtc],
   });
 }
 

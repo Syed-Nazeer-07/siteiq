@@ -30,7 +30,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
   const [targetReportId, setTargetReportId] = useState<string>(initialReports[0]?.id ?? "");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [title, setTitle] = useState("Monthly Website & Competitor Intelligence Report");
+  const [title, setTitle] = useState("Monthly Website & Competitors Report");
   const [reportType, setReportType] = useState<"executive" | "health" | "competitor" | "regression">(
     "executive"
   );
@@ -95,9 +95,9 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Reports</h1>
+          <h1 className="text-3xl font-bold">Reports</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Generate evidence-backed executive reports, compare periods, and export PDF or CSV documents.
+            Summaries of your recent results that you can save as PDF or CSV.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -162,7 +162,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
           {basePayload && targetPayload && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">
+                <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
                   <tr>
                     <th className="px-4 py-2.5">Metric</th>
                     <th className="px-4 py-2.5">Baseline ({baseRep?.title})</th>
@@ -250,7 +250,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <span className="truncate text-xs font-semibold">{r.title}</span>
                   <StatusBadge status={r.report_type} />
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-[var(--text-subtle)]">
+                <div className="mt-1 font-mono text-xs text-[var(--text-subtle)]">
                   {formatUtcDateTime(r.created_at)}
                 </div>
               </button>
@@ -264,7 +264,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <div>
                     <StatusBadge status={selected.report_type} />
                     <h2 className="mt-2 text-lg font-semibold">{selected.title}</h2>
-                    <div className="mt-1 font-mono text-[11px] text-[var(--text-subtle)]">
+                    <div className="mt-1 font-mono text-xs text-[var(--text-subtle)]">
                       Generated {formatUtcDateTime(selected.created_at)} · AI Engine:{" "}
                       {payload.aiProvider}
                     </div>
@@ -272,14 +272,14 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <div className="flex gap-2">
                     <a
                       href={`/api/reports/${selected.id}/export?format=pdf`}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export PDF
                     </a>
                     <a
                       href={`/api/reports/${selected.id}/export?format=csv`}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export CSV
@@ -288,7 +288,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                 </div>
 
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)]">
+                  <div className="text-xs font-semibold r text-[var(--text-subtle)]">
                     Executive Summary
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-[var(--text)]">
@@ -297,28 +297,28 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-md border border-[var(--border)] p-3">
-                    <div className="text-[11px] text-[var(--text-muted)]">Avg Health</div>
+                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                    <div className="text-xs text-[var(--text-muted)]">Avg Health</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.avgHealthScore ?? "—"}
                     </div>
                   </div>
-                  <div className="rounded-md border border-[var(--border)] p-3">
-                    <div className="text-[11px] text-[var(--text-muted)]">Pass Rate</div>
+                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                    <div className="text-xs text-[var(--text-muted)]">Pass Rate</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.passRatePct !== null
                         ? `${payload.overview.passRatePct}%`
                         : "—"}
                     </div>
                   </div>
-                  <div className="rounded-md border border-[var(--border)] p-3">
-                    <div className="text-[11px] text-[var(--text-muted)]">Findings</div>
+                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                    <div className="text-xs text-[var(--text-muted)]">Findings</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.totalFindings}
                     </div>
                   </div>
-                  <div className="rounded-md border border-[var(--border)] p-3">
-                    <div className="text-[11px] text-[var(--text-muted)]">Uptime</div>
+                  <div className="rounded-[10px] border border-[var(--border)] p-3">
+                    <div className="text-xs text-[var(--text-muted)]">Uptime</div>
                     <div className="mt-1 font-mono text-lg font-semibold">
                       {payload.overview.uptimePct !== null ? `${payload.overview.uptimePct}%` : "—"}
                     </div>
@@ -337,7 +337,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
 
                 {payload.recommendedActions.length > 0 && (
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)]">
+                    <div className="text-xs font-semibold r text-[var(--text-subtle)]">
                       Recommended Next Actions
                     </div>
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[var(--text-muted)]">
@@ -350,17 +350,17 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
 
                 {payload.topFindings.length > 0 && (
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)]">
+                    <div className="text-xs font-semibold r text-[var(--text-subtle)]">
                       Top Evidence Findings ({payload.topFindings.length})
                     </div>
-                    <div className="mt-2 divide-y divide-[var(--border)] rounded-md border border-[var(--border)]">
+                    <div className="mt-2 divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)]">
                       {payload.topFindings.slice(0, 8).map((f) => (
                         <div key={f.id} className="px-3 py-2 text-xs">
                           <div className="flex items-center gap-2">
                             <StatusBadge status={f.severity} />
                             <span className="font-medium">{f.title}</span>
                           </div>
-                          <div className="mt-0.5 font-mono text-[11px] text-[var(--text-subtle)]">
+                          <div className="mt-0.5 font-mono text-xs text-[var(--text-subtle)]">
                             {f.pageUrl}
                           </div>
                         </div>

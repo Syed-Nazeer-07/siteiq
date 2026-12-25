@@ -7,10 +7,10 @@ import {
   AlertTriangle,
   ArrowRight,
   GitCompare,
-  Globe,
+  Check,
   Play,
-  Terminal,
 } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
 import { TrendLineChart, type ChartPoint } from "@/components/charts/interactive-charts";
 import { EmptyState, Panel, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDateTime, formatUtcTime } from "@/lib/format-date";
@@ -34,7 +34,6 @@ export interface DashboardData {
     uptimePct: number | null;
     unreadNotifications: number;
     reportsCount: number;
-    workerOnline: boolean;
   };
   recentRuns: TestRunRecord[];
   recentFindings: FindingRecord[];
@@ -60,50 +59,56 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
       value: r.metrics_json?.loadEventMs ?? 0,
     }));
 
+  const steps = [
+    { done: stats.websitesCount > 0, label: "Add a website", href: "/app/testing" },
+    { done: stats.totalRuns > 0, label: "Run your first test", href: "/app/testing" },
+    { done: stats.monitorsCount > 0, label: "Set up a monitor", href: "/app/monitoring" },
+  ];
+  const nextStep = steps.find((step) => !step.done);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Live workspace quality, monitoring status, and competitor intelligence.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/app/projects"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium hover:bg-[var(--surface-muted)]"
-          >
-            <Globe className="h-3.5 w-3.5" />
-            Manage Targets
-          </Link>
+      <PageHeader
+        title="Home"
+        description="How your websites are doing, based on the tests and monitors you have run."
+        actions={
           <Link
             href="/app/testing"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--accent)] px-3.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)]"
+            className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
           >
-            <Play className="h-3.5 w-3.5" />
-            New Test Run
+            <Play className="h-4 w-4" />
+            Run a test
           </Link>
-        </div>
-      </div>
+        }
+      />
 
-      {!stats.workerOnline && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-[var(--warning-soft)] px-4 py-3 text-xs">
-          <div className="flex items-center gap-2.5 text-[var(--warning)]">
-            <Terminal className="h-4 w-4 shrink-0" />
-            <span>
-              Browser worker is currently offline. Start the background worker with{" "}
-              <code className="rounded bg-black/10 px-1.5 py-0.5 font-mono">npm run worker</code> to
-              execute queued Playwright runs and competitor snapshots.
-            </span>
-          </div>
-        </div>
+      {nextStep && (
+        <Panel className="p-5">
+          <h2 className="text-lg font-bold">Finish setting up</h2>
+          <ol className="mt-3 grid gap-2 sm:grid-cols-3">
+            {steps.map((step, i) => (
+              <li key={step.label}>
+                <Link
+                  href={step.href}
+                  className={`flex items-center gap-3 rounded-[10px] border px-3 py-3 text-sm font-semibold hover:border-[var(--accent)] ${
+                    step === nextStep ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)]"
+                  }`}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] text-xs">
+                    {step.done ? <Check className="h-4 w-4 text-[var(--success)]" aria-label="Done" /> : i + 1}
+                  </span>
+                  <span className={step.done ? "text-[var(--text-subtle)]" : ""}>{step.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Panel>
       )}
 
       {/* Key Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
-          <div className="text-xs text-[var(--text-muted)]">Average Health Score</div>
+        <Panel className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">Average health score</div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl font-semibold tabular-nums">
               {stats.avgHealthScore !== null ? stats.avgHealthScore : "—"}
@@ -112,35 +117,35 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               <span className="font-mono text-xs text-[var(--text-subtle)]">/ 100</span>
             )}
           </div>
-          <div className="mt-1 text-[11px] text-[var(--text-subtle)]">
-            Across {stats.totalRuns} test run(s)
+          <div className="mt-1 text-xs text-[var(--text-subtle)]">
+            From {stats.totalRuns} test {stats.totalRuns === 1 ? "run" : "runs"}
           </div>
         </Panel>
 
-        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
-          <div className="text-xs text-[var(--text-muted)]">Open Issues</div>
+        <Panel className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">Open issues</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">{stats.openFindingsCount}</div>
-          <div className="mt-1 text-[11px] text-[var(--text-subtle)]">
+          <div className="mt-1 text-xs text-[var(--text-subtle)]">
             {stats.criticalFindingsCount} critical / high priority
           </div>
         </Panel>
 
-        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
-          <div className="text-xs text-[var(--text-muted)]">Monitoring Availability</div>
+        <Panel className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">Uptime</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">
             {stats.uptimePct !== null ? `${stats.uptimePct}%` : "—"}
           </div>
-          <div className="mt-1 text-[11px] text-[var(--text-subtle)]">
-            {stats.monitorsCount} active monitor config(s)
+          <div className="mt-1 text-xs text-[var(--text-subtle)]">
+            Monitors set up: {stats.monitorsCount}
           </div>
         </Panel>
 
-        <Panel className="p-4 transition-colors hover:border-[var(--border-strong)]">
-          <div className="text-xs text-[var(--text-muted)]">Tracked Targets</div>
+        <Panel className="p-4">
+          <div className="text-xs text-[var(--text-muted)]">Websites watched</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">
             {stats.websitesCount + stats.competitorsCount}
           </div>
-          <div className="mt-1 text-[11px] text-[var(--text-subtle)]">
+          <div className="mt-1 text-xs text-[var(--text-subtle)]">
             {stats.websitesCount} websites · {stats.competitorsCount} competitors
           </div>
         </Panel>
@@ -150,14 +155,14 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
       {(healthPoints.length >= 2 || loadPoints.length >= 2) && (
         <div className="grid gap-4 lg:grid-cols-2">
           <TrendLineChart
-            title="Health Score Trend"
+            title="Health score over time"
             unit="/100"
             points={healthPoints}
             minValue={0}
             maxValue={100}
           />
           <TrendLineChart
-            title="Page Load Performance"
+            title="Page load time"
             unit="ms"
             points={loadPoints}
             minValue={0}
@@ -169,7 +174,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
       <div className="grid gap-6 lg:grid-cols-12">
         <Panel className="min-w-0 lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-            <h2 className="text-sm font-semibold">Recent Test Runs</h2>
+            <h2 className="text-sm font-semibold">Recent test runs</h2>
             <Link
               href="/app/history"
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
@@ -182,11 +187,11 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               <EmptyState
                 icon={<Play className="h-4 w-4" />}
                 title="No test runs yet"
-                description="Register a website and launch an automated audit or natural-language test."
+                description="Add a website and run a test to see its results here."
                 action={
                   <Link
                     href="/app/testing"
-                    className="inline-flex h-8 items-center rounded-md bg-[var(--accent)] px-3 text-xs font-medium text-white"
+                    className="inline-flex h-10 items-center rounded-[10px] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--on-accent)]"
                   >
                     Run First Test
                   </Link>
@@ -204,7 +209,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <StatusBadge status={run.status} />
-                      <span className="font-mono text-[11px] uppercase text-[var(--text-subtle)]">
+                      <span className="font-mono text-xs uppercase text-[var(--text-subtle)]">
                         {run.mode}
                       </span>
                       {run.regression_detected && <StatusBadge status="regression" />}
@@ -217,7 +222,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                     <div className="font-mono text-sm font-semibold tabular-nums">
                       {run.health_score !== null ? `${run.health_score}/100` : "—"}
                     </div>
-                    <div className="text-[11px] text-[var(--text-subtle)]">
+                    <div className="text-xs text-[var(--text-subtle)]">
                       {formatUtcDateTime(run.created_at)}
                     </div>
                   </div>
@@ -229,8 +234,8 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
 
         <Panel className="min-w-0 lg:col-span-5">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-            <h2 className="text-sm font-semibold">Open Issues</h2>
-            <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+            <h2 className="text-sm font-semibold">Open issues</h2>
+            <span className="font-mono text-xs text-[var(--text-subtle)]">
               {data.recentFindings.length} shown
             </span>
           </div>
@@ -252,12 +257,12 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 >
                   <div className="flex items-center gap-2">
                     <StatusBadge status={f.severity} />
-                    <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+                    <span className="font-mono text-xs text-[var(--text-subtle)]">
                       {f.category}
                     </span>
                   </div>
                   <div className="mt-1 text-xs font-medium text-[var(--text)]">{f.title}</div>
-                  <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-subtle)]">
+                  <div className="mt-0.5 truncate font-mono text-xs text-[var(--text-subtle)]">
                     {f.page_url}
                   </div>
                 </Link>
@@ -270,7 +275,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel className="min-w-0">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-            <h2 className="text-sm font-semibold">Recent Competitor Changes</h2>
+            <h2 className="text-sm font-semibold">Competitor changes</h2>
             <Link
               href="/app/competitors"
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
@@ -292,7 +297,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 <div key={ch.id} className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     <StatusBadge status={ch.severity} />
-                    <span className="font-mono text-[11px] uppercase text-[var(--text-subtle)]">
+                    <span className="font-mono text-xs uppercase text-[var(--text-subtle)]">
                       {ch.category}
                     </span>
                   </div>
@@ -306,7 +311,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
 
         <Panel className="min-w-0">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-            <h2 className="text-sm font-semibold">Monitoring Checks</h2>
+            <h2 className="text-sm font-semibold">Monitors</h2>
             <Link
               href="/app/monitoring"
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
@@ -328,13 +333,13 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 <div key={m.id} className="flex items-center justify-between px-4 py-3 text-xs">
                   <div>
                     <div className="font-medium">{m.name}</div>
-                    <div className="font-mono text-[11px] text-[var(--text-subtle)]">
+                    <div className="font-mono text-xs text-[var(--text-subtle)]">
                       {m.check_type} · every {m.frequency_minutes}m
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     {m.last_response_ms !== null && (
-                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      <span className="font-mono text-xs text-[var(--text-muted)]">
                         {m.last_response_ms}ms
                       </span>
                     )}

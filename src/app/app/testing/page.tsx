@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ListChecks, Play, Plus, Sparkles, Trash2 } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { AddWebsiteForm } from "@/components/testing/add-website-form";
 import {
   Button,
-  EmptyState,
   Input,
   Panel,
   Select,
@@ -33,6 +33,8 @@ export default function WebsiteTestingPage() {
   const [pendingCases, setPendingCases] = useState<Array<{ name: string; instruction: string }>>([]);
 
   const [submitting, setSubmitting] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = async () => {
@@ -57,7 +59,8 @@ export default function WebsiteTestingPage() {
         setSuites(sJson.suites ?? []);
         if (list[0]) setSelectedWebsiteId((prev) => prev || list[0]!.id);
       })
-      .catch(() => {});
+      .catch(() => setError("Could not load your websites. Refresh the page."))
+      .finally(() => setLoaded(true));
   }, []);
 
   const handleStartRun = async (e: React.FormEvent) => {
@@ -143,42 +146,50 @@ export default function WebsiteTestingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Website Testing</h1>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
-          Launch automatic Playwright website audits, natural-language user journeys, or multi-step custom test suites.
-        </p>
-      </div>
+      <PageHeader
+        title="Run a test"
+        description="SiteIQ opens your website in a real browser, takes screenshots and lists what it finds."
+      />
 
       {error && (
-        <div className="rounded-md border border-red-500/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
 
-      {websites.length === 0 ? (
-        <EmptyState
-          icon={<Play className="h-5 w-5" />}
-          title="No websites registered yet"
-          description="Register an authorized website in Projects before running browser tests."
-          action={
-            <Link
-              href="/app/projects"
-              className="inline-flex h-9 items-center rounded-md bg-[var(--accent)] px-4 text-xs font-medium text-white"
-            >
-              Add Website
-            </Link>
-          }
-        />
+      {!loaded ? (
+        <p className="text-sm text-[var(--text-muted)]">Loading your websites</p>
+      ) : websites.length === 0 ? (
+        <Panel className="max-w-2xl p-6">
+          <h2 className="mb-1 text-xl font-bold">First, add your website</h2>
+          <p className="mb-5 text-sm text-[var(--text-muted)]">You only do this once.</p>
+          <AddWebsiteForm
+            onAdded={(website) => {
+              setWebsites([website]);
+              setSelectedWebsiteId(website.id);
+            }}
+          />
+        </Panel>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Test Runner */}
           <Panel className="p-5 lg:col-span-7">
-            <h2 className="text-sm font-semibold">Launch Automated Test Session</h2>
+            <h2 className="text-sm font-semibold">New test</h2>
+            {adding && (
+              <div className="mt-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+                <AddWebsiteForm
+                  onAdded={(website) => {
+                    setWebsites((list) => [...list, website]);
+                    setSelectedWebsiteId(website.id);
+                    setAdding(false);
+                  }}
+                />
+              </div>
+            )}
             <form onSubmit={handleStartRun} className="mt-4 space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                  Target Website
+                  Website
                 </label>
                 <Select
                   value={selectedWebsiteId}
@@ -190,31 +201,38 @@ export default function WebsiteTestingPage() {
                     </option>
                   ))}
                 </Select>
+                <button
+                  type="button"
+                  onClick={() => setAdding((v) => !v)}
+                  className="mt-2 text-sm font-semibold text-[var(--accent)] hover:underline"
+                >
+                  {adding ? "Cancel adding" : "Add another website"}
+                </button>
               </div>
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                  Execution Mode
+                  What to test
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setMode("auto")}
-                    className={`rounded-md border p-3 text-left transition-colors ${
+                    className={`rounded-[10px] border p-3 text-left transition-colors ${
                       mode === "auto"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <div className="text-xs font-semibold">Automatic Full Audit</div>
-                    <div className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      Crawls pages, broken links/images, JS/network errors, responsive viewports & WCAG checks.
+                    <div className="text-xs font-semibold">Check everything</div>
+                    <div className="mt-1 text-xs text-[var(--text-muted)]">
+                      Links, images, errors, phone and tablet layouts, and accessibility.
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => setMode("nl")}
-                    className={`rounded-md border p-3 text-left transition-colors ${
+                    className={`rounded-[10px] border p-3 text-left transition-colors ${
                       mode === "nl"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
@@ -222,10 +240,10 @@ export default function WebsiteTestingPage() {
                   >
                     <div className="flex items-center gap-1.5 text-xs font-semibold">
                       <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      Natural-Language Journey
+                      Follow my steps
                     </div>
-                    <div className="mt-1 text-[11px] text-[var(--text-muted)]">
-                      Translates plain-English steps into safe Playwright clicks, assertions & form validation.
+                    <div className="mt-1 text-xs text-[var(--text-muted)]">
+                      Describe a journey in plain words and SiteIQ clicks through it.
                     </div>
                   </button>
                 </div>
@@ -234,7 +252,7 @@ export default function WebsiteTestingPage() {
               {mode === "nl" && (
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-                    Test Instructions
+                    Steps, in plain words
                   </label>
                   <Textarea
                     rows={4}
@@ -251,9 +269,9 @@ export default function WebsiteTestingPage() {
                         key={preset}
                         type="button"
                         onClick={() => setNlPrompt(preset)}
-                        className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
+                        className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
                       >
-                        Use template
+                        {preset.includes("pricing") ? "Example: sign up" : "Example: accessibility"}
                       </button>
                     ))}
                   </div>
@@ -262,7 +280,7 @@ export default function WebsiteTestingPage() {
 
               <Button type="submit" disabled={submitting}>
                 <Play className="h-4 w-4" />
-                {submitting ? "Queueing Run..." : "Run in Live Playwright Browser"}
+                {submitting ? "Starting" : "Run test"}
               </Button>
             </form>
           </Panel>
@@ -271,25 +289,25 @@ export default function WebsiteTestingPage() {
           <Panel className="p-5 lg:col-span-5">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <ListChecks className="h-4 w-4 text-[var(--accent)]" />
-              Create Custom Multi-Step Suite
+              Save tests to reuse
             </h2>
             <form onSubmit={handleCreateSuite} className="mt-4 space-y-3">
               <Input
                 required
                 value={suiteName}
                 onChange={(e) => setSuiteName(e.target.value)}
-                placeholder="Suite Name (e.g. Checkout & Signup Regression)"
+                placeholder="Name of this set, such as Sign up flow"
               />
-              <div className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
                 <Input
                   value={caseName}
                   onChange={(e) => setCaseName(e.target.value)}
-                  placeholder="Step/Case Name"
+                  placeholder="Test name"
                 />
                 <Input
                   value={caseInstruction}
                   onChange={(e) => setCaseInstruction(e.target.value)}
-                  placeholder="Instruction (e.g. Navigate to pricing, verify signup button)"
+                  placeholder="Steps, such as open pricing and click sign up"
                 />
                 <Button
                   type="button"
@@ -298,7 +316,7 @@ export default function WebsiteTestingPage() {
                   onClick={handleAddCaseToDraft}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Add Case to Suite
+                  Add test
                 </Button>
               </div>
 
@@ -332,7 +350,7 @@ export default function WebsiteTestingPage() {
                 disabled={!suiteName.trim() || pendingCases.length === 0}
                 className="w-full"
               >
-                Save Test Suite ({pendingCases.length} cases)
+                Save set ({pendingCases.length})
               </Button>
             </form>
           </Panel>
@@ -343,7 +361,7 @@ export default function WebsiteTestingPage() {
       {suites.length > 0 && (
         <Panel>
           <div className="border-b border-[var(--border)] px-5 py-3">
-            <h2 className="text-sm font-semibold">Saved Test Suites</h2>
+            <h2 className="text-sm font-semibold">Saved tests</h2>
           </div>
           <div className="divide-y divide-[var(--border)]">
             {suites.map((suite) => (
@@ -355,8 +373,8 @@ export default function WebsiteTestingPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{suite.name}</span>
                     <StatusBadge status={suite.mode} />
-                    <span className="font-mono text-[11px] text-[var(--text-subtle)]">
-                      {suite.cases.length} case(s)
+                    <span className="font-mono text-xs text-[var(--text-subtle)]">
+                      {suite.cases.length} tests
                     </span>
                   </div>
                   <div className="mt-1 text-xs text-[var(--text-muted)]">
@@ -366,14 +384,14 @@ export default function WebsiteTestingPage() {
                 <div className="flex items-center gap-2">
                   <Button size="sm" onClick={() => handleRunSuite(suite)}>
                     <Play className="h-3.5 w-3.5" />
-                    Execute Suite
+                    Run
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => handleDeleteSuite(suite.id)}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-[var(--text-subtle)]" />
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--text-subtle)]" aria-label={`Delete ${suite.name}`} />
                   </Button>
                 </div>
               </div>
