@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Manrope } from "next/font/google";
+import { Figtree, JetBrains_Mono, Sora } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
-const display = Manrope({ variable: "--font-display-face", subsets: ["latin"] });
-const body = Manrope({ variable: "--font-body-face", subsets: ["latin"] });
+const display = Sora({ variable: "--font-display-face", subsets: ["latin"] });
+const body = Figtree({ variable: "--font-body-face", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono-face", subsets: ["latin"] });
 
 export const metadata: Metadata = {

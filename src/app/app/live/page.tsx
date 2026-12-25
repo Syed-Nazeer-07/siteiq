@@ -28,7 +28,7 @@ export default async function LiveIndexPage() {
           action={
             <Link
               href="/app/testing"
-              className="inline-flex h-9 items-center rounded-full bg-[var(--accent)] px-4 text-xs font-medium text-[var(--on-accent)]"
+              className="inline-flex h-9 items-center rounded-xl bg-[var(--accent)] px-4 text-xs font-medium text-[var(--on-accent)]"
             >
               Start a Test Run
             </Link>

@@ -272,14 +272,14 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <div className="flex gap-2">
                     <a
                       href={`/api/reports/${selected.id}/export?format=pdf`}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export PDF
                     </a>
                     <a
                       href={`/api/reports/${selected.id}/export?format=csv`}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export CSV

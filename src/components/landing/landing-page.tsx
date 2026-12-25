@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Moon, Sun } from "lucide-react";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
+import { CheckCards } from "./check-cards";
 import { QuickCheck } from "./quick-check";
 
 const COMPARISON = {
@@ -49,13 +50,6 @@ const FAQ = [
   },
 ];
 
-const TILES = [
-  { name: "Links", body: "Pages your visitors click that lead nowhere." },
-  { name: "Speed", body: "How long your page takes to answer." },
-  { name: "Phones", body: "Layouts that break on small screens." },
-  { name: "Security", body: "Missing protections browsers look for." },
-];
-
 const Cell = ({ value }: { value: boolean | string }) =>
   value === true ? (
     <span className="font-semibold text-[var(--success)]">Yes</span>
@@ -68,82 +62,95 @@ const Cell = ({ value }: { value: boolean | string }) =>
 export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
   const { theme, toggleTheme } = useTheme();
   const primaryHref = isAuthenticated ? "/app" : "/auth?mode=signup";
+  const primary =
+    "lift inline-flex h-11 items-center rounded-xl bg-[var(--accent)] px-5 text-sm font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]";
 
   return (
-    <div className="min-h-screen">
-      <div className="bg-[var(--band)] text-[var(--on-band)]">
-        <header className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-5 sm:px-10">
+    <div className="min-h-screen overflow-x-clip">
+      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-lg">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
           <Link href="/" aria-label="SiteIQ home">
-            <SiteIQLogo size={30} />
+            <SiteIQLogo />
           </Link>
-          <nav className="hidden gap-8 text-sm font-bold md:flex" aria-label="Main navigation">
-            <a href="#checks" className="hover:underline">What it checks</a>
-            <a href="#how" className="hover:underline">How it works</a>
-            <a href="#faq" className="hover:underline">FAQ</a>
+          <nav className="hidden gap-7 text-sm font-semibold text-[var(--text-muted)] md:flex" aria-label="Main">
+            <a href="#checks" className="hover:text-[var(--accent)]">What it checks</a>
+            <a href="#how" className="hover:text-[var(--accent)]">How it works</a>
+            <a href="#faq" className="hover:text-[var(--accent)]">Questions</a>
           </nav>
           <div className="flex items-center gap-2 sm:gap-4">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}
-              className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--band-raised)]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-[var(--surface-muted)]"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             {!isAuthenticated && (
-              <Link href="/auth" className="hidden text-sm font-bold hover:underline sm:block">
+              <Link href="/auth" className="hidden text-sm font-bold hover:text-[var(--accent)] sm:block">
                 Sign in
               </Link>
             )}
-            <Link
-              href={primaryHref}
-              className="inline-flex h-11 items-center rounded-full bg-white px-5 text-sm font-bold text-[#0b0b0c] hover:bg-[#e9e9ed]"
-            >
+            <Link href={primaryHref} className={primary}>
               {isAuthenticated ? "Open workspace" : "Create account"}
             </Link>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main id="check" className="mx-auto max-w-7xl px-5 pb-16 pt-10 sm:px-10 sm:pt-16">
-          <h1 className="text-[clamp(3.25rem,10vw,9rem)] font-medium leading-[0.95] tracking-[-0.065em]">
-            Find what’s broken.
-          </h1>
-          <p className="mb-8 mt-7 max-w-xl text-lg text-[var(--on-band-muted)]">
-            Paste your address. SiteIQ reports broken links, slow responses, missing basics and security gaps in plain
-            words.
-          </p>
-          <QuickCheck isAuthenticated={isAuthenticated} />
+      <div className="hero-field">
+        <main id="check" className="mx-auto max-w-6xl px-5 pb-20 pt-14 lg:pt-20">
+          <QuickCheck
+            isAuthenticated={isAuthenticated}
+            intro={
+              <>
+                <h1 className="enter text-4xl font-extrabold leading-[1.08] sm:text-6xl">
+                  See what your visitors trip over
+                </h1>
+                <p
+                  className="enter mt-5 max-w-lg text-lg text-[var(--text-muted)]"
+                  style={{ ["--delay" as string]: "120ms" }}
+                >
+                  SiteIQ inspects your website and shows broken links, slow pages, layout problems and security gaps,
+                  with what to do about each one.
+                </p>
+              </>
+            }
+          />
         </main>
       </div>
 
-      <section id="checks" className="mx-auto max-w-7xl px-5 py-24 sm:px-10">
-        <h2 className="max-w-4xl text-4xl font-medium sm:text-6xl">One address, the whole picture</h2>
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {TILES.map((tile, i) => (
-            <div
-              key={tile.name}
-              className={`flex min-h-56 flex-col justify-end rounded-[2rem] p-7 ${
-                i === 0 ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface)]"
-              }`}
-            >
-              <h3 className="text-3xl font-medium tracking-[-0.04em]">{tile.name}</h3>
-              <p className={`mt-2 text-sm ${i === 0 ? "opacity-70" : "text-[var(--text-muted)]"}`}>{tile.body}</p>
-            </div>
-          ))}
-        </div>
+      <section id="checks" className="reveal mx-auto max-w-6xl scroll-mt-20 px-5 py-20">
+        <h2 className="text-3xl font-extrabold sm:text-4xl">What gets inspected</h2>
+        <CheckCards />
       </section>
 
-      <section className="mx-auto max-w-7xl px-5 pb-24 sm:px-10">
-        <h2 className="text-4xl font-medium sm:text-5xl">What you get with each</h2>
-        <div className="mt-6 overflow-x-auto rounded-[2rem] bg-[var(--surface)] p-2 sm:p-4">
+      <section id="how" className="reveal mx-auto max-w-6xl scroll-mt-20 px-5 pb-20">
+        <h2 className="text-3xl font-extrabold sm:text-4xl">From address to fix</h2>
+        <ol className="mt-10 grid gap-8 md:grid-cols-3">
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="relative border-t-2 border-[var(--border-strong)] pt-8">
+              <span className="absolute -top-5 flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] font-bold text-[var(--on-accent)]">
+                {i + 1}
+              </span>
+              <h3 className="text-xl font-bold">{step.title}</h3>
+              <p className="mt-2 text-[var(--text-muted)]">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="reveal mx-auto max-w-6xl px-5 pb-20">
+        <h2 className="text-3xl font-extrabold sm:text-4xl">What you get with each</h2>
+        <div className="mt-8 overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
           <table className="w-full min-w-[30rem] text-left text-sm">
             <thead>
-              <tr className="border-b border-[var(--border-strong)]">
+              <tr className="border-b border-[var(--border-strong)] bg-[var(--bg-subtle)]">
                 <th className="p-3 sm:p-4">
                   <span className="sr-only">Feature</span>
                 </th>
                 {COMPARISON.columns.map((column) => (
-                  <th key={column} scope="col" className="p-3 sm:p-4 font-bold">
+                  <th key={column} scope="col" className="p-3 font-bold sm:p-4">
                     {column}
                   </th>
                 ))}
@@ -151,8 +158,8 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {COMPARISON.rows.map(([name, ...cells]) => (
-                <tr key={name}>
-                  <th scope="row" className="p-3 sm:p-4 font-medium">
+                <tr key={name} className="transition-colors hover:bg-[var(--bg-subtle)]">
+                  <th scope="row" className="p-3 font-semibold sm:p-4">
                     {name}
                   </th>
                   {cells.map((cell, i) => (
@@ -167,36 +174,27 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
         </div>
       </section>
 
-      <section id="how" className="mx-auto max-w-7xl px-5 pb-24 sm:px-10">
-        <h2 className="text-4xl font-medium sm:text-5xl">How a full test works</h2>
-        <ol className="mt-10 grid gap-4 md:grid-cols-3">
-          {STEPS.map((step, i) => (
-            <li key={step.title} className="rounded-[2rem] bg-[var(--surface)] p-7">
-              <span className="mb-10 flex h-12 w-9 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--on-accent)]">
-                {i + 1}
-              </span>
-              <h3 className="text-2xl font-bold tracking-[-0.03em]">{step.title}</h3>
-              <p className="mt-2 text-[var(--text-muted)]">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-        <Link
-          href={primaryHref}
-          className="mt-10 inline-flex h-13 items-center rounded-full bg-[var(--accent)] px-8 font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
-        >
-          {isAuthenticated ? "Open workspace" : "Create a free account"}
-        </Link>
-      </section>
-
-      <section id="faq" className="mx-auto max-w-3xl px-5 pb-24">
-        <h2 className="text-4xl font-medium sm:text-5xl">Questions</h2>
-        <div className="mt-4 divide-y divide-[var(--border)]">
+      <section id="faq" className="reveal mx-auto max-w-3xl scroll-mt-20 px-5 pb-20">
+        <h2 className="text-3xl font-extrabold sm:text-4xl">Questions</h2>
+        <div className="mt-6 space-y-3">
           {FAQ.map((item) => (
-            <details key={item.q} className="py-4">
+            <details key={item.q} className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 open:border-[var(--accent)]">
               <summary className="font-bold">{item.q}</summary>
-              <p className="mt-2 text-[var(--text-muted)]">{item.a}</p>
+              <p className="enter mt-2 text-[var(--text-muted)]">{item.a}</p>
             </details>
           ))}
+        </div>
+      </section>
+
+      <section className="reveal mx-auto max-w-6xl px-5 pb-20">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-[var(--band)] p-8 text-[var(--on-band)] sm:p-12 md:flex-row md:items-center">
+          <h2 className="max-w-md text-3xl font-extrabold sm:text-4xl">Fix it before someone else finds it</h2>
+          <Link
+            href={primaryHref}
+            className="lift inline-flex h-12 items-center rounded-xl bg-white px-7 font-bold text-[#11132d]"
+          >
+            {isAuthenticated ? "Open workspace" : "Create a free account"}
+          </Link>
         </div>
       </section>
 
