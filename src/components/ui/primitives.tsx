@@ -142,7 +142,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border-2 border-l-[14px] border-[var(--rule,var(--border))] border-l-[var(--highlight)] bg-[var(--bg-subtle)] px-6 py-10">
+    <div className="rounded-xl border-2 border-l-[14px] border-[var(--rule,var(--border))] border-l-[var(--accent)] bg-[var(--bg-subtle)] px-6 py-10">
       <h3 className="text-xl font-extrabold text-[var(--text)]">{title}</h3>
       <p className="mt-1 max-w-xl text-sm text-[var(--text-muted)]">{description}</p>
       {action && <div className="mt-5">{action}</div>}
