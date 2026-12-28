@@ -17,7 +17,7 @@ export async function getWorkspaceDashboardData(wsId: string) {
     db.listProjects(wsId),
     db.listWebsites(wsId),
     db.listTestRuns(wsId, { limit: 50 }),
-    db.listFindingsForWorkspace(wsId, { limit: 50 }),
+    db.listFindingsForWorkspace(wsId, { limit: 300 }),
     db.listCompetitors(wsId),
     db.listCompetitorChanges(wsId, undefined, 10),
     db.listMonitoringConfigs(wsId),
@@ -33,7 +33,11 @@ export async function getWorkspaceDashboardData(wsId: string) {
       : null;
 
   const rank = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
-  const openFindings = findings.filter((f) => f.status === "open").sort((a, b) => rank[a.severity] - rank[b.severity]);
+  // Older runs of the same website repeat what the newest one found, or what has since been fixed.
+  const latest = new Set(
+    websites.map((w) => runsRes.items.find((r) => r.website_id === w.id && r.status === "completed")?.id)
+  );
+  const openFindings = findings.filter((f) => f.status === "open" && latest.has(f.run_id)).sort((a, b) => rank[a.severity] - rank[b.severity]);
   const healthyEvents = events.filter((e) => e.status === "healthy" || e.status === "changed");
   const uptimePct =
     events.length > 0 ? Math.round((healthyEvents.length / events.length) * 1000) / 10 : null;
