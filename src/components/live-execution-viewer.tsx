@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Pause, Play, Square } from "lucide-react";
 import { BrowserStage } from "@/components/live/browser-stage";
 import { stepName } from "@/components/live/step-names";
@@ -152,6 +153,26 @@ export function LiveExecutionViewer({
     if (!selectedStepId && stepList.current) stepList.current.scrollTop = stepList.current.scrollHeight;
   }, [stepCount, selectedStepId]);
 
+  const router = useRouter();
+  const [starting, setStarting] = useState(false);
+
+  const runAgain = async (websiteId: string, mode: string) => {
+    setStarting(true);
+    setError(null);
+    const res = await fetch("/api/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ websiteId, mode }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { run?: { id: string }; error?: string } | null;
+    if (data?.run) {
+      router.push(`/app/live/${data.run.id}`);
+      return;
+    }
+    setError(data?.error ?? "Could not start the test. Try again.");
+    setStarting(false);
+  };
+
   const sendControl = async (signal: "pause" | "resume" | "stop") => {
     setControlPending(signal);
     setError(null);
@@ -264,9 +285,17 @@ export function LiveExecutionViewer({
         </p>
       )}
       {(run.status === "failed" || run.status === "blocked_by_captcha") && (
-        <p role="alert" className="rounded-[4px] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
-          {run.summary || run.current_action}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+          {/* Runs saved before the launch fix hold the whole browser command line. */}
+          <p className="min-w-0 break-words">
+            {run.summary?.startsWith("browserType.launch")
+              ? "The test browser could not start on the server. Run the test again."
+              : run.summary || run.current_action}
+          </p>
+          <Button size="sm" variant="secondary" disabled={starting} onClick={() => runAgain(run.website_id, run.mode)}>
+            {starting ? "Starting" : "Run again"}
+          </Button>
+        </div>
       )}
       {isActive && (
         <p className="border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-sm" aria-live="polite">

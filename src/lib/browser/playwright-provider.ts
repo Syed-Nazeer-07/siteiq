@@ -112,6 +112,27 @@ export function findCachedChromiumExecutable(): string | undefined {
   return undefined;
 }
 
+/**
+ * Linux refuses to start a file that is still being written (ETXTBSY). That happens
+ * on a cold server while the browser is being unpacked, so wait and try again.
+ */
+export async function retryBusyBinary<T>(start: () => Promise<T>, waitMs = 300, attempts = 6): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await start();
+    } catch (err) {
+      if (attempt >= attempts || !String(err).includes("ETXTBSY")) throw err;
+      await new Promise((resolve) => setTimeout(resolve, waitMs * attempt));
+    }
+  }
+}
+
+/*
+ * The unpacking library returns the path as soon as the file exists, even half
+ * written, so every launch in this process must wait on the same unpack.
+ */
+let unpacking: Promise<string> | null = null;
+
 async function launchIsolatedBrowser(): Promise<Browser> {
   // All traffic goes through the checking proxy, including loopback ("<-loopback>").
   const proxy = { server: await getEgressProxyUrl(), bypass: "<-loopback>" };
@@ -119,12 +140,14 @@ async function launchIsolatedBrowser(): Promise<Browser> {
 
   if (process.env.VERCEL) {
     const { default: serverless } = await import("@sparticuz/chromium");
-    return chromium.launch({
-      headless: true,
-      proxy,
-      executablePath: await serverless.executablePath(),
-      args: [...serverless.args, webRtc],
+    unpacking ??= serverless.executablePath().catch((err: unknown) => {
+      unpacking = null;
+      throw err;
     });
+    const executablePath = await unpacking;
+    return retryBusyBinary(() =>
+      chromium.launch({ headless: true, proxy, executablePath, args: [...serverless.args, webRtc] })
+    );
   }
 
   return chromium.launch({
@@ -296,6 +319,25 @@ function computeHealthScore(findings: Array<{ severity: FindingSeverity }>): num
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
+/** `/#pricing` is a place on `/`, not another page; `/#/pricing` is a hash router's page. */
+function pageAddress(href: string): string {
+  const url = new URL(href);
+  if (!/^#[!/]/.test(url.hash)) url.hash = "";
+  return url.href;
+}
+
+/** Null when the address is blocked and was never requested. */
+type LinkResult = { status: number } | { error: string } | null;
+
+async function checkLink(context: BrowserContext, href: string): Promise<LinkResult> {
+  if (!(await validateUrlWithDns(href)).valid) return null;
+  try {
+    return { status: (await context.request.get(href, { timeout: 7000 })).status() };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "timeout" };
+  }
+}
+
 export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
   readonly name = "playwright";
 
@@ -303,7 +345,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     const db = getDb();
     const { run, website, testCases, abortSignal } = input;
     const startTime = Date.now();
-    const maxTimeoutMs = run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120_000);
+    const maxTimeoutMs = run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 240_000);
 
     const urlCheck = await validateUrlWithDns(run.target_url);
     if (!urlCheck.valid) {
@@ -652,12 +694,17 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         });
       }
 
+      const left = metrics.pagesSkippedForTime ?? 0;
+      const summary = left
+        ? `${aiAnalysis.executiveSummary} The time limit was near, so ${left} linked ${left === 1 ? "page was" : "pages were"} not checked.`
+        : aiAnalysis.executiveSummary;
+
       const finalStatus = "completed";
       await db.updateTestRun(run.id, {
         status: finalStatus,
         current_action: "Completed",
         health_score: healthScore,
-        summary: aiAnalysis.executiveSummary,
+        summary,
         ai_analysis_json: aiAnalysis as unknown as Record<string, unknown>,
         metrics_json: metrics,
         regression_from_run_id: prevRun?.id ?? null,
@@ -680,16 +727,20 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       return {
         status: finalStatus,
         healthScore,
-        summary: aiAnalysis.executiveSummary,
+        summary,
       };
     } catch (err) {
       if (abortSignal?.aborted) {
         throw err;
       }
-      const message = redactSecrets(
+      let message = redactSecrets(
         err instanceof Error ? err.message : "Browser worker execution failed",
         secretList
       );
+      if (message.startsWith("browserType.launch")) {
+        console.error("[run] Browser did not start:", message);
+        message = "The test browser could not start on the server. Run the test again.";
+      }
       await db.updateTestRun(run.id, {
         status: "failed",
         current_action: "Execution failed",
@@ -739,10 +790,14 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     const baseOrigin = new URL(run.target_url).origin;
 
     const visited = new Set<string>();
-    const queue: string[] = [run.target_url];
+    const queue: string[] = [pageAddress(run.target_url)];
     /** How each queued page was linked, so it can be reached by clicking the link. */
     const linkFor = new Map<string, { raw: string; text: string }>();
     const maxPages = 5;
+    /** Stop opening pages early enough to save the results before the hard limit. */
+    const crawlUntil = ctx.startTime + Math.max(ctx.maxTimeoutMs - 30_000, ctx.maxTimeoutMs / 2);
+    /** One request per address, however many pages link to it. */
+    const linkResults = new Map<string, Promise<LinkResult>>();
 
     const halted = async () => {
       if ((await checkControlSignals(run.id, ctx.abortSignal)) !== "stop") return false;
@@ -755,7 +810,10 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     };
 
     while (queue.length > 0 && visited.size < maxPages) {
-      if (Date.now() - ctx.startTime > ctx.maxTimeoutMs) break;
+      if (Date.now() > crawlUntil && visited.size > 0) {
+        metrics.pagesSkippedForTime = Math.min(queue.length, maxPages - visited.size);
+        break;
+      }
       const sig = await checkControlSignals(run.id, ctx.abortSignal);
       if (sig === "stop") {
         await db.updateTestRun(run.id, {
@@ -1004,43 +1062,55 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         new Map(
           domLinks.anchors
             .filter((a) => a.href.startsWith("http://") || a.href.startsWith("https://"))
-            .map((a) => [a.href, a])
+            .map((a) => [pageAddress(a.href), a])
         ).values()
       ).slice(0, 12);
 
       for (const link of linksToVerify) {
         metrics.linksChecked = (metrics.linksChecked ?? 0) + 1;
-        if (link.sameOrigin && !visited.has(link.href) && queue.length < 8) {
-          queue.push(link.href);
-          linkFor.set(link.href, { raw: link.rawHref, text: link.text });
+        const address = pageAddress(link.href);
+        if (link.sameOrigin && !visited.has(address) && !queue.includes(address) && queue.length < 8) {
+          queue.push(address);
+          linkFor.set(address, { raw: link.rawHref, text: link.text });
         }
-        const ssrfOk = await validateUrlWithDns(link.href);
-        if (!ssrfOk.valid) continue;
+      }
 
-        try {
-          const linkRes = await context.request.get(link.href, { timeout: 7000 });
-          if (linkRes.status() >= 400) {
-            metrics.brokenLinks = (metrics.brokenLinks ?? 0) + 1;
-            addFinding({
-              category: "broken_link",
-              severity: linkRes.status() >= 500 ? "critical" : "high",
-              title: `Broken link (${linkRes.status()}): ${link.rawHref || link.href}`,
-              description: `Link "${link.text || link.rawHref}" points to ${link.href} which returned HTTP ${linkRes.status()}.`,
-              pageUrl: page.url(),
-              selector: `a[href="${link.rawHref}"]`,
-              evidence: { text: link.text, href: link.href, status: linkRes.status() },
-              screenshotId: pageShotId,
-            });
+      // Checked side by side: one slow link no longer holds up the rest.
+      const checked = await Promise.all(
+        linksToVerify.map((link) => {
+          let pending = linkResults.get(link.href);
+          if (!pending) {
+            pending = checkLink(context, link.href);
+            linkResults.set(link.href, pending);
           }
-        } catch (err) {
+          return pending;
+        })
+      );
+
+      for (const [i, link] of linksToVerify.entries()) {
+        const result = checked[i];
+        if (!result) continue;
+        if ("error" in result) {
           metrics.brokenLinks = (metrics.brokenLinks ?? 0) + 1;
           addFinding({
             category: "broken_link",
             severity: "high",
             title: `Unreachable link: ${link.rawHref || link.href}`,
-            description: `Request to ${link.href} failed: ${err instanceof Error ? err.message : "timeout"}.`,
+            description: `Request to ${link.href} failed: ${result.error}.`,
             pageUrl: page.url(),
             evidence: { text: link.text, href: link.href },
+          });
+        } else if (result.status >= 400) {
+          metrics.brokenLinks = (metrics.brokenLinks ?? 0) + 1;
+          addFinding({
+            category: "broken_link",
+            severity: result.status >= 500 ? "critical" : "high",
+            title: `Broken link (${result.status}): ${link.rawHref || link.href}`,
+            description: `Link "${link.text || link.rawHref}" points to ${link.href} which returned HTTP ${result.status}.`,
+            pageUrl: page.url(),
+            selector: `a[href="${link.rawHref}"]`,
+            evidence: { text: link.text, href: link.href, status: result.status },
+            screenshotId: pageShotId,
           });
         }
       }

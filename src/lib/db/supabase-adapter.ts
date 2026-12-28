@@ -471,7 +471,7 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
         current_action: "Queued for worker",
         provider: input.provider ?? "playwright",
         max_retries: input.max_retries ?? 1,
-        timeout_ms: input.timeout_ms ?? Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120000),
+        timeout_ms: input.timeout_ms ?? Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 240000),
       })
       .select()
       .single();

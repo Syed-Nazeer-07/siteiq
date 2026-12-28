@@ -169,7 +169,7 @@ The sections below that describe the worker apply to `SITEIQ_EXECUTION=worker`.
 | `RESEND_API_KEY` / `EMAIL_FROM` | Optional | — | Resend transactional email configuration |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Optional | — | Standard SMTP email alerting |
 | `SITEIQ_WORKER_POLL_MS` | No | `1500` | Worker queue polling interval in milliseconds |
-| `SITEIQ_RUN_TIMEOUT_MS` | No | `120000` | Hard per-run execution timeout in milliseconds |
+| `SITEIQ_RUN_TIMEOUT_MS` | No | `240000` | Hard per-run execution timeout in milliseconds |
 | `SITEIQ_MAX_CONCURRENT_JOBS` | No | `2` | Maximum concurrent Playwright runs per worker instance |
 | `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS` | Test Only | Empty | Comma-separated hostnames allowed past SSRF checks during local fixture testing only |
 
