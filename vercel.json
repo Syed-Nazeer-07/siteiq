@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "installCommand": "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install",
   "regions": [
-    "iad1"
+    "bom1"
   ],
   "crons": [
     {
