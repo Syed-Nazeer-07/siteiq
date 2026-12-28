@@ -57,7 +57,7 @@ export function BrowserReplay() {
 
   const current = STEPS[step] ?? STEPS[0];
   const layouts = step === 3;
-  const device = "rounded-md bg-white p-1.5 text-[#150e26] shadow-[0_30px_50px_-24px_rgb(20_0_70/0.8)] transition duration-500";
+  const device = "rounded-md bg-white p-1.5 text-[#0c2226] shadow-[0_30px_50px_-24px_rgb(0_30_34/0.8)] transition duration-500";
 
   return (
     <div ref={root}>
@@ -76,13 +76,13 @@ export function BrowserReplay() {
               <span
                 key={`sweep-${visible}`}
                 aria-hidden="true"
-                className="sweep absolute inset-x-0 h-0.5 bg-[#ad93ff] shadow-[0_0_18px_4px_rgb(173_147_255/0.7)]"
+                className="sweep absolute inset-x-0 h-0.5 bg-[#ffcc33] shadow-[0_0_18px_4px_rgb(255_204_51/0.7)]"
               />
             )}
             {current.box && (
               <span
                 aria-hidden="true"
-                className="enter absolute rounded-full border-[3px] border-[#ad93ff] shadow-[0_0_0_2px_white]"
+                className="enter absolute rounded-full border-[3px] border-[#ffcc33] shadow-[0_0_0_2px_white]"
                 style={{
                   left: `${current.box.left}%`,
                   top: `${current.box.top}%`,
@@ -104,13 +104,13 @@ export function BrowserReplay() {
                 <span key="ripple" className="ripple absolute -left-5 -top-5 h-10 w-10 rounded-full border-2 border-white" />
               )}
               <svg viewBox="0 0 24 24" className="relative h-5 w-5 drop-shadow-[0_2px_4px_rgb(0_0_0/0.6)] sm:h-9 sm:w-9">
-                <path d="M3 2l7.5 19 2.4-7.6L20.5 11z" fill="#7c4dff" stroke="white" strokeWidth="1.8" strokeLinejoin="round" />
+                <path d="M3 2l7.5 19 2.4-7.6L20.5 11z" fill="#e8602c" stroke="white" strokeWidth="1.8" strokeLinejoin="round" />
               </svg>
             </span>
           </div>
           <figcaption className="flex justify-between gap-3 px-1 pb-0.5 pt-2 text-xs font-bold sm:text-sm">
             <span>{current.title}</span>
-            <span className="font-medium text-[#6f6884]">1440 × 900</span>
+            <span className="font-medium text-[#5d7473]">1440 × 900</span>
           </figcaption>
         </figure>
         {[
@@ -119,7 +119,7 @@ export function BrowserReplay() {
         ].map((d, i) => (
           <figure
             key={d.name}
-            className={`${device} hidden sm:block ${layouts ? "-translate-y-3 ring-4 ring-[#ad93ff]" : ""}`}
+            className={`${device} hidden sm:block ${layouts ? "-translate-y-3 ring-4 ring-[#ffcc33]" : ""}`}
             style={{ transitionDelay: layouts ? `${i * 160}ms` : "0ms" }}
           >
             <img
@@ -132,7 +132,7 @@ export function BrowserReplay() {
             />
             <figcaption className="flex flex-wrap justify-between gap-x-2 px-1 pb-0.5 pt-2 text-xs font-bold">
               <span>{d.name}</span>
-              <span className="hidden font-medium text-[#6f6884] lg:inline">{d.px} px</span>
+              <span className="hidden font-medium text-[#5d7473] lg:inline">{d.px} px</span>
             </figcaption>
           </figure>
         ))}
@@ -154,7 +154,7 @@ export function BrowserReplay() {
                 {i === step && (
                   <span
                     key={`${step}-${playing}`}
-                    className={`block h-full bg-white ${playing ? "replay-fill" : ""}`}
+                    className={`block h-full bg-[var(--highlight)] ${playing ? "replay-fill" : ""}`}
                     style={{ ["--span" as string]: `${SPAN_MS}ms` }}
                   />
                 )}

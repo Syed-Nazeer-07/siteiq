@@ -7,53 +7,56 @@
   --font-sans: var(--font-sans-face), "Segoe UI", system-ui, sans-serif;
 }
 
-/* Violet is the brand; red, amber and green belong only to results. */
+/* Petrol teal is the brand, with sunflower and coral accents; red, amber and green belong only to results. */
 :root {
   --bg: #ffffff;
-  --bg-subtle: #f7f5fc;
+  --bg-subtle: #f2f8f7;
   --surface: #ffffff;
-  --surface-muted: #efebf8;
-  --text: #150e26;
-  --text-muted: #574f6b;
-  --text-subtle: #6f6884;
-  --border: #e6e2f0;
-  --border-strong: #c7c0da;
-  --accent: #5b2bd6;
-  --accent-hover: #481fb4;
-  --accent-soft: #eee8ff;
+  --surface-muted: #e4f0ee;
+  --text: #0c2226;
+  --text-muted: #47605f;
+  --text-subtle: #5d7473;
+  --border: #dbe8e6;
+  --border-strong: #b3cbc8;
+  --accent: #0b6468;
+  --accent-hover: #084c50;
+  --accent-soft: #dff1ef;
   --on-accent: #ffffff;
-  --band: #5b2bd6;
-  --band-raised: #6d3fe4;
+  --band: #0b5358;
+  --band-raised: #12696e;
   --on-band: #ffffff;
-  --on-band-muted: #e0d6ff;
-  --ink: #150e26;
+  --on-band-muted: #c3e3e0;
+  --ink: #0c2226;
   --on-ink: #ffffff;
+  --highlight: #ffcc33;
+  --spark: #e8602c;
   --success: #0a7a52;
   --success-soft: #e2f5ec;
   --warning: #8f5300;
   --warning-soft: #fdf0d8;
   --danger: #c4261d;
   --danger-soft: #fde9e7;
-  --shadow-lift: 0 26px 50px -32px rgb(48 20 120 / 0.38);
+  --shadow-lift: 0 26px 50px -32px rgb(6 62 66 / 0.38);
 }
 
 .dark {
-  --bg: #100b1c;
-  --bg-subtle: #161028;
-  --surface: #1b1430;
-  --surface-muted: #271e42;
-  --text: #f2eefc;
-  --text-muted: #c0b7da;
-  --text-subtle: #9f96bd;
-  --border: #2d2449;
-  --border-strong: #4a3d72;
-  --accent: #ad93ff;
-  --accent-hover: #c3b0ff;
-  --accent-soft: #2a1d55;
-  --on-accent: #150e26;
-  --band: #3a1d92;
-  --band-raised: #4a2aae;
-  --ink: #05030a;
+  --bg: #081517;
+  --bg-subtle: #0c1d20;
+  --surface: #102427;
+  --surface-muted: #173236;
+  --text: #ecf6f4;
+  --text-muted: #b0ccc9;
+  --text-subtle: #8dadaa;
+  --border: #1f3d41;
+  --border-strong: #34595e;
+  --accent: #4fd1c5;
+  --accent-hover: #7fe0d6;
+  --accent-soft: #12393b;
+  --on-accent: #06201f;
+  --band: #0a3d42;
+  --band-raised: #11545a;
+  --ink: #030a0b;
+  --spark: #ff8a5c;
   --success: #5fd6a3;
   --success-soft: #103a2c;
   --warning: #f4bd5c;
