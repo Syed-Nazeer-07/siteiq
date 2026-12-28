@@ -1,5 +1,6 @@
 "use client";
 
+import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import Link from "next/link";
 import React, { useState } from "react";
@@ -286,6 +287,15 @@ export function MonitoringClient({
           </div>
         </Panel>
       )}
+
+      <Facts
+        items={[
+          { title: "Uptime", text: "Whether the page answers, and with which status." },
+          { title: "Certificate", text: "How long until the SSL certificate expires." },
+          { title: "Content", text: "Whether the page's content has changed." },
+          { title: "Speed", text: "How long the page takes to respond." },
+        ]}
+      />
 
       <Dialog
         open={modalOpen}

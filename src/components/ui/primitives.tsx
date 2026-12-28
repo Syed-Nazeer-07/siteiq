@@ -17,11 +17,11 @@ export function Button({
   size?: "sm" | "md" | "lg";
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+    "inline-flex items-center justify-center gap-2 rounded-md border-2 border-transparent font-bold transition-colors duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
   const variants = {
     primary: "bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]",
     secondary:
-      "bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--surface-muted)]",
+      "bg-[var(--surface)] text-[var(--text)] border-[var(--rule,var(--border-strong))] hover:bg-[var(--surface-muted)]",
     ghost: "text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-muted)]",
     danger: "bg-[var(--danger)] text-white hover:opacity-90",
   };
@@ -44,7 +44,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
+        "h-10 w-full rounded-md border-2 border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -59,7 +59,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
+        "w-full rounded-md border-2 border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -75,7 +75,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-10 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
+        "h-10 w-full rounded-md border-2 border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -107,7 +107,7 @@ export function StatusBadge({
   }
 
   return (
-    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", tone, className)}>
+    <span className={cn("inline-flex items-center rounded-[3px] px-2 py-0.5 text-xs font-bold", tone, className)}>
       {status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}
     </span>
   );
@@ -123,7 +123,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-xl border border-[var(--border)] bg-[var(--surface)]",
+        "rounded-xl border-2 border-[var(--rule,var(--border))] bg-[var(--surface)]",
         className
       )}
     >
@@ -142,8 +142,8 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-6 py-8">
-      <h3 className="text-base font-semibold text-[var(--text)]">{title}</h3>
+    <div className="rounded-xl border-2 border-l-[14px] border-[var(--rule,var(--border))] border-l-[var(--highlight)] bg-[var(--bg-subtle)] px-6 py-10">
+      <h3 className="text-xl font-extrabold text-[var(--text)]">{title}</h3>
       <p className="mt-1 max-w-xl text-sm text-[var(--text-muted)]">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -172,7 +172,7 @@ export function Dialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border-2 border-[var(--rule,var(--border))] bg-[var(--surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-4">

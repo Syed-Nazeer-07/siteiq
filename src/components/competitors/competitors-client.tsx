@@ -1,5 +1,6 @@
 "use client";
 
+import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, Columns2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -519,6 +520,14 @@ export function CompetitorsClient({
           </div>
         </div>
       )}
+
+      <Facts
+        items={[
+          { title: "1. Snapshot", text: "Saves a screenshot and the wording of their public page." },
+          { title: "2. Compare", text: "Puts two snapshots side by side." },
+          { title: "3. Changes", text: "Lists what differs, such as pricing and features." },
+        ]}
+      />
 
       <Dialog
         open={modalOpen}

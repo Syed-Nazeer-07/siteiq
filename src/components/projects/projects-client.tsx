@@ -1,9 +1,10 @@
 "use client";
 
 import { PageHeader } from "@/components/ui/page-header";
+import Link from "next/link";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Globe, Play, Plus, Trash2 } from "lucide-react";
+import { Play, Plus, Trash2 } from "lucide-react";
 import {
   Button,
   Dialog,
@@ -22,9 +23,12 @@ export type SafeWebsite = Omit<WebsiteRecord, "encrypted_credentials"> & {
 export function ProjectsClient({
   initialProjects,
   initialWebsites,
+  latest = {},
 }: {
   initialProjects: ProjectRecord[];
   initialWebsites: SafeWebsite[];
+  /** The newest finished test of each website that has one. */
+  latest?: Record<string, { cover: string | null; issues: number; runId: string }>;
 }) {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectRecord[]>(initialProjects);
@@ -140,15 +144,15 @@ export function ProjectsClient({
           <AddWebsiteForm onAdded={reload} />
         </Panel>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-10">
           {projects.map((project) => {
             const projWebsites = websites.filter((w) => w.project_id === project.id);
             return (
-              <Panel key={project.id}>
+              <section key={project.id}>
                 {projects.length > 1 && (
-                  <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
+                  <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-sm font-semibold">{project.name}</h2>
+                      <h2 className="text-xl">{project.name}</h2>
                       {project.description && (
                         <p className="text-xs text-[var(--text-muted)]">{project.description}</p>
                       )}
@@ -180,50 +184,58 @@ export function ProjectsClient({
                 )}
 
                 {projWebsites.length === 0 ? (
-                  <div className="px-5 py-6 text-xs text-[var(--text-muted)]">
+                  <div className="rounded-md border-2 border-dashed border-[var(--border-strong)] px-5 py-8 text-sm text-[var(--text-muted)]">
                     No websites added to this project yet.
                   </div>
                 ) : (
-                  <div className="divide-y divide-[var(--border)]">
-                    {projWebsites.map((site) => (
-                      <div
-                        key={site.id}
-                        className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Globe className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-                            <span className="text-sm font-medium">{site.name}</span>
-                            {!site.is_authorized && <StatusBadge status="read_only" />}
-                            {site.hasCredentials && (
-                              <button type="button" onClick={() => removeSignIn(site.id)} className="text-xs text-[var(--text-muted)] underline hover:text-[var(--danger)]">
-                                Remove test sign-in
-                              </button>
-                            )}
+                  <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                    {projWebsites.map((site) => {
+                      const last = latest[site.id];
+                      return (
+                        <li key={site.id} className="flex min-w-0 flex-col overflow-hidden rounded-md border-2 border-[var(--rule)]">
+                          {last?.cover ? (
+                            <Link href={`/app/live/${last.runId}`}>
+                              <img src={`/api/screenshots/${last.cover}`} alt={`${site.name} as the last test saw it`} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
+                            </Link>
+                          ) : (
+                            <p className="display flex aspect-[16/10] items-center justify-center bg-[var(--bg-subtle)] text-2xl">
+                              {last ? "No screenshot" : "Not tested yet"}
+                            </p>
+                          )}
+                          <div className="flex flex-1 flex-col gap-3 border-t-2 border-[var(--rule)] p-4">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="display min-w-0 truncate text-xl">{site.name}</span>
+                                {!site.is_authorized && <StatusBadge status="read_only" />}
+                                {last && (
+                                  <span className={`rounded-[3px] px-2 py-0.5 text-xs font-bold ${last.issues ? "bg-[var(--highlight)] text-[#0c2226]" : "bg-[var(--success-soft)] text-[var(--success)]"}`}>
+                                    {last.issues === 0 ? "No issues" : last.issues === 1 ? "1 issue" : `${last.issues} issues`}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="truncate text-sm text-[var(--text-muted)]">{site.url}</div>
+                              {site.hasCredentials && (
+                                <button type="button" onClick={() => removeSignIn(site.id)} className="mt-1 text-xs text-[var(--text-muted)] underline hover:text-[var(--danger)]">
+                                  Remove test sign-in
+                                </button>
+                              )}
+                            </div>
+                            <div className="mt-auto flex items-center justify-between gap-2">
+                              <Button size="sm" onClick={() => runQuickAudit(site.id)}>
+                                <Play className="h-3.5 w-3.5" />
+                                Run test
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => deleteWebsite(site.id)} aria-label="Delete website">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
-                          <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
-                            {site.url}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button size="sm" variant="secondary" onClick={() => runQuickAudit(site.id)}>
-                            <Play className="h-3.5 w-3.5" />
-                            Run test
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => deleteWebsite(site.id)}
-                            aria-label="Delete website"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-[var(--text-subtle)]" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-              </Panel>
+              </section>
             );
           })}
         </div>

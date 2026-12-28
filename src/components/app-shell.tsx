@@ -8,7 +8,6 @@ import { RunDock } from "@/components/live/run-dock";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
 import { enter } from "@/lib/enter";
-import { appFont } from "@/lib/app-font";
 import type { WorkspaceRecord, WorkspaceRole } from "@/lib/db/types";
 
 interface ShellProps {
@@ -56,8 +55,7 @@ const SETTINGS: Section = {
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
-const ICON_BUTTON =
-  "flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]";
+const ICON_BUTTON = "flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-white/75 hover:bg-white/10 hover:text-white";
 const MENU_ITEM = "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-[var(--surface-muted)]";
 
 export function AppShell({ user, workspaces, activeWorkspace, children }: ShellProps) {
@@ -86,33 +84,29 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
     s.href === "/app" ? pathname === "/app" : [s.href, ...(s.also ?? [])].some((h) => under(pathname, h));
   const section = [...SECTIONS, SETTINGS].find(isCurrent);
   // The live browser needs all the width it can get.
-  const width = under(pathname, "/app/live") ? "max-w-[100rem]" : "max-w-[70rem]";
+  const width = under(pathname, "/app/live") ? "max-w-[100rem]" : "max-w-[86rem]";
 
-  const link = (item: Section, className: string) => (
-    <Link
-      key={item.href}
-      href={item.href}
-      onClick={close}
-      aria-current={item === section ? "page" : undefined}
-      className={`${className} ${
-        item === section
-          ? "bg-[var(--surface-muted)] font-semibold text-[var(--text)]"
-          : "text-[var(--text-muted)] hover:text-[var(--text)]"
-      }`}
-    >
-      {item.label}
-    </Link>
-  );
+  const link = (item: Section, inHeader: boolean) => {
+    const on = item === section;
+    const style = inHeader
+      ? `flex h-full items-center border-b-4 px-3 pt-1 text-sm font-semibold ${on ? "border-[var(--highlight)] text-white" : "border-transparent text-white/70 hover:text-white"}`
+      : `rounded-md px-3 py-2.5 text-sm font-semibold ${on ? "bg-[var(--highlight)] text-[#0c2226]" : "text-white/80 hover:bg-white/10"}`;
+    return (
+      <Link key={item.href} href={item.href} onClick={close} aria-current={on ? "page" : undefined} className={style}>
+        {item.label}
+      </Link>
+    );
+  };
 
   return (
-    <div className={`${appFont.variable} app-ui`} onKeyDown={(e) => e.key === "Escape" && close()}>
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className={`mx-auto flex h-14 items-center gap-2 px-4 sm:px-6 ${width}`}>
+    <div className="app-ui" onKeyDown={(e) => e.key === "Escape" && close()}>
+      <header className="sticky top-0 z-30 bg-[var(--head)] text-white">
+        <div className={`mx-auto flex h-16 items-center gap-2 px-4 sm:px-6 ${width}`}>
           <Link href="/app" className="mr-4">
-            <SiteIQLogo size={24} />
+            <SiteIQLogo size={26} onDark />
           </Link>
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
-            {SECTIONS.map((item) => link(item, "rounded-md px-3 py-1.5 text-sm"))}
+          <nav className="hidden h-full items-stretch gap-1 md:flex" aria-label="Main">
+            {SECTIONS.map((item) => link(item, true))}
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
@@ -127,7 +121,7 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
               onClick={() => setOpen((v) => (v === "account" ? null : "account"))}
               aria-expanded={open === "account"}
               aria-label="Account"
-              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--on-accent)]"
+              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--highlight)] text-sm font-extrabold text-[#0c2226]"
             >
               {(user.name || user.email).charAt(0).toUpperCase()}
             </button>
@@ -144,15 +138,15 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
         </div>
 
         {open === "menu" && (
-          <nav className="grid gap-1 border-t border-[var(--border)] p-3 md:hidden" aria-label="Main">
-            {SECTIONS.map((item) => link(item, "rounded-md px-3 py-2.5 text-sm"))}
+          <nav className="grid gap-1 border-t border-white/15 p-3 md:hidden" aria-label="Main">
+            {SECTIONS.map((item) => link(item, false))}
           </nav>
         )}
 
         {open === "account" && (
           <>
-            <div className="fixed inset-0 top-14" onClick={close} aria-hidden="true" />
-            <div className="absolute right-3 top-full mt-1 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl">
+            <div className="fixed inset-0 top-16" onClick={close} aria-hidden="true" />
+            <div className="absolute right-3 top-full mt-1 w-64 rounded-xl border-2 border-[var(--rule)] bg-[var(--surface)] p-1.5 text-[var(--text)] shadow-xl">
               <div className="px-3 py-2">
                 <div className="truncate text-sm font-semibold">{user.name}</div>
                 <div className="truncate text-xs text-[var(--text-subtle)]">{user.email}</div>
@@ -185,7 +179,7 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
 
       <main className={`mx-auto w-full overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 ${width}`}>
         {section?.tabs && !under(pathname, "/app/live") && (
-          <nav className="mb-6 inline-flex gap-1 rounded-lg bg-[var(--surface-muted)] p-1" aria-label={section.label}>
+          <nav className="mb-6 flex gap-2" aria-label={section.label}>
             {section.tabs.map((tab) => {
               const active = under(pathname, tab.href);
               return (
@@ -193,8 +187,8 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
                   key={tab.href}
                   href={tab.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                    active ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--text-muted)]"
+                  className={`rounded-md border-2 border-[var(--rule)] px-4 py-1.5 text-sm font-bold ${
+                    active ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--text)] hover:bg-[var(--surface-muted)]"
                   }`}
                 >
                   {tab.label}

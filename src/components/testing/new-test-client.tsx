@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListChecks, Play, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import { AddWebsiteForm, type AddedWebsite } from "@/components/testing/add-website-form";
 import {
@@ -163,7 +164,8 @@ export function NewTestClient({
           />
         </Panel>
       ) : (
-        <div className="max-w-3xl space-y-6">
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0 space-y-6">
           <Panel className="p-5 sm:p-6">
             {adding && (
               <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
@@ -344,6 +346,17 @@ export function NewTestClient({
               </Button>
             </form>
           </details>
+          </div>
+          <aside aria-label="What a full test checks">
+            <Facts
+              stacked
+              items={[
+                { title: "Links and images", text: "Follows your pages and reports anything that does not load." },
+                { title: "Screen sizes", text: "Looks for layouts that break on desktop, tablet and phone." },
+                { title: "Accessibility", text: "Checks labels, headings, image text and contrast." },
+              ]}
+            />
+          </aside>
         </div>
       )}
 

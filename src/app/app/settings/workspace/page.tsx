@@ -70,7 +70,7 @@ export default function WorkspaceSettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Workspace</h1>
+        <h1 className="text-3xl sm:text-5xl">Workspace</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Manage workspace profile, retention policies, members, monthly quotas, and audit logs.
         </p>

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { appFont } from "@/lib/app-font";
 import { enter } from "@/lib/enter";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { Button, Input } from "@/components/ui/primitives";
@@ -30,7 +29,7 @@ export function OnboardingWizard() {
   };
 
   return (
-    <div className={`${appFont.variable} app-ui`}>
+    <div className="app-ui">
       <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-5">
         <SiteIQLogo />
         <form onSubmit={submit} className="space-y-4">
