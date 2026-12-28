@@ -1,13 +1,19 @@
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { getDb, isSupabaseConfigured, type UserRecord, type WorkspaceRecord, type WorkspaceRole } from "@/lib/db";
 import { generateSessionToken, hashToken } from "./crypto";
 import { getMissingConfig } from "@/lib/config";
+import {
+  REFRESH_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_DAYS,
+  WORKSPACE_COOKIE_NAME,
+  authCookieOptions,
+} from "./cookies";
 
-export const SESSION_COOKIE_NAME = "siteiq_session";
-export const REFRESH_COOKIE_NAME = "siteiq_refresh";
-export const WORKSPACE_COOKIE_NAME = "siteiq_workspace";
-const SESSION_TTL_DAYS = 14;
+export { REFRESH_COOKIE_NAME, SESSION_COOKIE_NAME, WORKSPACE_COOKIE_NAME };
+
 
 export interface AuthenticatedContext {
   user: Omit<UserRecord, "password_hash">;
@@ -53,25 +59,9 @@ export async function setSupabaseSessionCookie(
   refreshToken?: string | null
 ): Promise<void> {
   const cookieStore = await cookies();
-  const isSecure =
-    process.env.NODE_ENV === "production" &&
-    (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://");
-  const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
-  cookieStore.set(SESSION_COOKIE_NAME, accessToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure: isSecure,
-    expires: expiresAt,
-  });
+  cookieStore.set(SESSION_COOKIE_NAME, accessToken, authCookieOptions(expiresInSeconds));
   if (refreshToken) {
-    cookieStore.set(REFRESH_COOKIE_NAME, refreshToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      secure: isSecure,
-      maxAge: 60 * 60 * 24 * SESSION_TTL_DAYS,
-    });
+    cookieStore.set(REFRESH_COOKIE_NAME, refreshToken, authCookieOptions(SESSION_TTL_DAYS * 86_400));
   }
 }
 
@@ -90,18 +80,25 @@ export async function clearSessionCookies(): Promise<void> {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (token && !isSupabaseConfigured()) {
     await getDb().deleteSessionByTokenHash(hashToken(token));
+  } else if (token) {
+    // Revoke the refresh token too, so a copied cookie stops working.
+    await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/logout?scope=local`, {
+      method: "POST",
+      headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => {});
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
   cookieStore.delete(REFRESH_COOKIE_NAME);
   cookieStore.delete(WORKSPACE_COOKIE_NAME);
 }
 
-export async function getAuthContext(req?: Request): Promise<AuthenticatedContext | null> {
+/** Cached per request, so a layout and its page share one lookup. */
+export const getAuthContext = cache(async (req?: Request): Promise<AuthenticatedContext | null> => {
   // Public pages must still render when the deployment has no database yet.
   if (getMissingConfig().length > 0) return null;
   const db = getDb();
   let token: string | undefined;
-  let refreshToken: string | undefined;
   let workspaceHint: string | undefined;
 
   if (req) {
@@ -116,7 +113,6 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
     try {
       const cookieStore = await cookies();
       if (!token) token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-      if (!refreshToken) refreshToken = cookieStore.get(REFRESH_COOKIE_NAME)?.value;
       if (!workspaceHint) workspaceHint = cookieStore.get(WORKSPACE_COOKIE_NAME)?.value;
     } catch {
       const hdrs = await headers();
@@ -128,7 +124,7 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
     }
   }
 
-  if (!token && !(isSupabaseConfigured() && refreshToken)) return null;
+  if (!token) return null;
 
   let user: UserRecord | null = null;
 
@@ -138,39 +134,10 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       { auth: { persistSession: false, autoRefreshToken: false } }
     );
-    let authUser: {
-      id: string;
-      email?: string;
-      user_metadata?: Record<string, unknown>;
-      app_metadata?: Record<string, unknown>;
-    } | null = null;
+    const { data, error } = await client.auth.getUser(token);
+    if (error || !data.user) return null;
+    const authUser = data.user;
 
-    if (token) {
-      const { data, error } = await client.auth.getUser(token);
-      if (!error && data.user) {
-        authUser = data.user;
-      }
-    }
-
-    if (!authUser && refreshToken) {
-      const { data: refreshed, error: refreshErr } = await client.auth.refreshSession({
-        refresh_token: refreshToken,
-      });
-      if (!refreshErr && refreshed.session && refreshed.user) {
-        authUser = refreshed.user;
-        try {
-          await setSupabaseSessionCookie(
-            refreshed.session.access_token,
-            refreshed.session.expires_in ?? 3600,
-            refreshed.session.refresh_token
-          );
-        } catch {
-          // Server Component renders cannot mutate cookies; API handlers will refresh the cookie cleanly.
-        }
-      }
-    }
-
-    if (!authUser) return null;
     user = await db.getUserById(authUser.id);
     if (!user && authUser.email) {
       user = await db.createUser({
@@ -185,7 +152,6 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
       });
     }
   } else {
-    if (!token) return null;
     const session = await db.getSessionByTokenHash(hashToken(token));
     if (!session) return null;
     if (new Date(session.expires_at).getTime() <= Date.now()) {
@@ -198,6 +164,7 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
   if (!user) return null;
 
   const workspaces = await db.listWorkspacesForUser(user.id);
+
   const activeWorkspace =
     workspaces.find((w) => w.id === workspaceHint) ?? workspaces[0] ?? null;
 
@@ -206,4 +173,4 @@ export async function getAuthContext(req?: Request): Promise<AuthenticatedContex
     workspaces,
     activeWorkspace,
   };
-}
+});

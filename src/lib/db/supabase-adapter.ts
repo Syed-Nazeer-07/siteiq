@@ -93,7 +93,7 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, "name" | "password_hash" | "avatar_url">>
+    patch: Partial<Pick<UserRecord, "name" | "password_hash" | "avatar_url" | "auth_provider">>
   ): Promise<UserRecord | null> {
     const res = await this.client
       .from("users")

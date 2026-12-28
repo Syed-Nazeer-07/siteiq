@@ -125,6 +125,11 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
   // "/#check" links land with the field ready to type in.
   useEffect(() => {
     const focusFromHash = () => {
+      // Supabase sends reset links to the site root if the reset page is not in its allowed list.
+      if (/[#&](type=recovery|error_code=)/.test(window.location.hash)) {
+        window.location.replace(`/auth?mode=reset${window.location.hash}`);
+        return;
+      }
       if (window.location.hash === "#check") input.current?.focus();
     };
     focusFromHash();

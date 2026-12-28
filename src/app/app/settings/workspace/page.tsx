@@ -147,7 +147,7 @@ export default function WorkspaceSettingsPage() {
               </div>
               <div>
                 Auth: {health.authMode} · Google OAuth:{" "}
-                {health.googleOAuthEnabled ? "Enabled" : "Requires Supabase"} · Secrets:{" "}
+                {health.googleOAuthEnabled ? "Enabled" : "Not switched on"} · Secrets:{" "}
                 {health.secureSecretsConfigured ? "Production Hardened" : "Local Dev"}
               </div>
               <div>

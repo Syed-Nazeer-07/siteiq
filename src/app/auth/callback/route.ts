@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { slugifyWorkspaceName } from "@/lib/auth/crypto";
 import { CookiePkceStorage, PKCE_COOKIE_NAME } from "@/lib/auth/pkce-storage";
 import { setActiveWorkspaceCookie, setSupabaseSessionCookie } from "@/lib/auth/session";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
@@ -8,19 +10,13 @@ import { getDb, isSupabaseConfigured } from "@/lib/db";
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
-  const oauthError = url.searchParams.get("error_description") ?? url.searchParams.get("error");
+  // Error codes only: text from the address bar is never shown on the sign-in page.
+  const fail = (reason: "cancelled" | "failed") =>
+    NextResponse.redirect(new URL(`/auth?error=${reason}`, url.origin));
+  const oauthError = url.searchParams.get("error");
 
-  if (oauthError) {
-    return NextResponse.redirect(
-      new URL(`/auth?error=${encodeURIComponent(oauthError)}`, url.origin)
-    );
-  }
-
-  if (!isSupabaseConfigured() || !code) {
-    return NextResponse.redirect(
-      new URL("/auth?error=OAuth+callback+requires+valid+code+and+Supabase+configuration", url.origin)
-    );
-  }
+  if (oauthError) return fail(oauthError === "access_denied" ? "cancelled" : "failed");
+  if (!isSupabaseConfigured() || !code) return fail("failed");
 
   const cookieStore = await cookies();
   const pkceStorage = new CookiePkceStorage(cookieStore.get(PKCE_COOKIE_NAME)?.value);
@@ -40,9 +36,8 @@ export async function GET(req: Request) {
 
   const { data, error } = await client.auth.exchangeCodeForSession(code);
   if (error || !data.session || !data.user) {
-    const errRes = NextResponse.redirect(
-      new URL(`/auth?error=${encodeURIComponent(error?.message ?? "OAuth failed")}`, url.origin)
-    );
+    console.error("[auth] OAuth code exchange failed:", error?.message);
+    const errRes = fail("failed");
     pkceStorage.applyToResponse(errRes);
     return errRes;
   }
@@ -63,6 +58,25 @@ export async function GET(req: Request) {
     });
   }
 
+  // Email sign-ups are not verified, so someone else may have registered this address first.
+  // Google proves who owns it: retire that password and end every other session.
+  if (user && user.auth_provider !== "google") {
+    const auth = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1`;
+    const headers = {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      Authorization: `Bearer ${data.session.access_token}`,
+      "Content-Type": "application/json",
+    };
+    const retired = await fetch(`${auth}/user`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ password: randomBytes(32).toString("base64url") }),
+    });
+    if (!retired.ok) return fail("failed");
+    await fetch(`${auth}/logout?scope=others`, { method: "POST", headers }).catch(() => {});
+    await db.updateUser(user.id, { auth_provider: "google" });
+  }
+
   await setSupabaseSessionCookie(
     data.session.access_token,
     data.session.expires_in ?? 3600,
@@ -75,6 +89,11 @@ export async function GET(req: Request) {
     if (workspaces[0]) {
       await setActiveWorkspaceCookie(workspaces[0].id);
       targetPath = "/app";
+    } else {
+      const name = `${user.name.trim().split(/\s+/)[0]}'s workspace`;
+      const workspace = await db.createWorkspace({ name, slug: slugifyWorkspaceName(name), owner_id: user.id });
+      await setActiveWorkspaceCookie(workspace.id);
+      targetPath = "/app/testing";
     }
   }
 

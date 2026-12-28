@@ -47,7 +47,7 @@ export interface SiteIQDatabase {
   getUserById(id: string): Promise<UserRecord | null>;
   updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, "name" | "password_hash" | "avatar_url">>
+    patch: Partial<Pick<UserRecord, "name" | "password_hash" | "avatar_url" | "auth_provider">>
   ): Promise<UserRecord | null>;
   createSession(input: {
     user_id: string;

@@ -192,7 +192,26 @@ No manual migration required. `SqliteSiteIQDatabase` initializes all normalized 
    ```bash
    npx tsx scripts/setup-supabase.ts
    ```
-4. Under Supabase Dashboard -> **Authentication -> Providers**, enable **Google** with your Google Cloud OAuth Client ID/Secret and configure `<NEXT_PUBLIC_APP_URL>/auth/callback` as an allowed Redirect URL (SiteIQ stores the PKCE code verifier in an HttpOnly `siteiq_pkce` cookie and persists session refresh tokens in `siteiq_refresh`).
+4. Turn on the two settings below if you want Google sign-in and password reset.
+
+#### Google sign-in
+
+The button appears only when Supabase reports the provider as enabled (checked every five minutes). No code change is needed.
+
+1. In Google Cloud Console, set up the OAuth consent screen, then create an OAuth client of type **Web application**.
+2. Add this authorised redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. In Supabase, open **Authentication -> Sign In / Providers -> Google**, enable it and paste the client ID and secret.
+4. In **Authentication -> URL Configuration**, set the Site URL to your app's address and add `<app url>/auth/callback` and `<app url>/auth?mode=reset` to Redirect URLs.
+
+Email sign-ups are not verified. When someone first signs in with Google to an address that already has a password, SiteIQ retires that password and ends its other sessions, so a stranger who registered the address first loses access.
+
+#### Password reset email
+
+Supabase's built-in mail service only delivers to members of your Supabase organisation and allows very few messages an hour. Set up custom SMTP under **Authentication -> Emails -> SMTP Settings** before real users need reset links.
+
+#### Sessions
+
+`src/proxy.ts` renews an expired access token before the page or API route runs, so people stay signed in for up to 14 days.
 
 ---
 

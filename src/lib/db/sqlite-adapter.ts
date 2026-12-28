@@ -480,19 +480,20 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, "name" | "password_hash" | "avatar_url">>
+    patch: Partial<Pick<UserRecord, "name" | "password_hash" | "avatar_url" | "auth_provider">>
   ): Promise<UserRecord | null> {
     const existing = await this.getUserById(id);
     if (!existing) return null;
     const ts = nowIso();
     this.db
       .prepare(
-        `UPDATE users SET name = ?, password_hash = ?, avatar_url = ?, updated_at = ? WHERE id = ?`
+        `UPDATE users SET name = ?, password_hash = ?, avatar_url = ?, auth_provider = ?, updated_at = ? WHERE id = ?`
       )
       .run(
         patch.name ?? existing.name,
         patch.password_hash !== undefined ? patch.password_hash : existing.password_hash,
         patch.avatar_url !== undefined ? patch.avatar_url : existing.avatar_url,
+        patch.auth_provider ?? existing.auth_provider,
         ts,
         id
       );

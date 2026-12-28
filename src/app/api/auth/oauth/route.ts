@@ -2,20 +2,16 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { CookiePkceStorage, PKCE_COOKIE_NAME } from "@/lib/auth/pkce-storage";
-import { isSupabaseConfigured } from "@/lib/db";
 import { getMissingConfig, SETUP_MESSAGE } from "@/lib/config";
+import { isGoogleSignInEnabled } from "@/lib/auth/providers";
 
 export async function GET(req: Request) {
   if (getMissingConfig().length > 0) {
     return NextResponse.json({ error: SETUP_MESSAGE }, { status: 503 });
   }
-  if (!isSupabaseConfigured()) {
+  if (!(await isGoogleSignInEnabled())) {
     return NextResponse.json(
-      {
-        configured: false,
-        error:
-          "Google OAuth requires Supabase Auth configuration (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and Google provider enabled in Supabase Dashboard).",
-      },
+      { configured: false, error: "Google sign-in is not switched on yet. Use your email instead." },
       { status: 501 }
     );
   }
