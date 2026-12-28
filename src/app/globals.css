@@ -3,79 +3,101 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-display: var(--font-display-face), "Segoe UI", sans-serif;
+  --font-display: var(--font-sans-face), "Segoe UI", sans-serif;
+  --font-sans: var(--font-sans-face), "Segoe UI", system-ui, sans-serif;
 }
 
-/* Cobalt is the inspection beam; red, amber and green belong to results. */
+/* Violet is the brand; red, amber and green belong only to results. */
 :root {
-  --bg: #f6f7fd;
-  --bg-subtle: #f0f2fb;
+  --bg: #ffffff;
+  --bg-subtle: #f7f5fc;
   --surface: #ffffff;
-  --surface-muted: #e9ebf8;
-  --text: #11132d;
-  --text-muted: #4f526e;
-  --text-subtle: #6a6d8a;
-  --border: #e2e4f3;
-  --border-strong: #c7cbe8;
-  --accent: #3b49e8;
-  --accent-hover: #2b37c9;
-  --accent-soft: #e8eaff;
+  --surface-muted: #efebf8;
+  --text: #150e26;
+  --text-muted: #574f6b;
+  --text-subtle: #6f6884;
+  --border: #e6e2f0;
+  --border-strong: #c7c0da;
+  --accent: #5b2bd6;
+  --accent-hover: #481fb4;
+  --accent-soft: #eee8ff;
   --on-accent: #ffffff;
-  --band: #14163f;
-  --band-raised: #23265c;
+  --band: #5b2bd6;
+  --band-raised: #6d3fe4;
   --on-band: #ffffff;
-  --on-band-muted: #bcc0ee;
+  --on-band-muted: #e0d6ff;
+  --ink: #150e26;
+  --on-ink: #ffffff;
   --success: #0a7a52;
   --success-soft: #e2f5ec;
-  --warning: #945700;
+  --warning: #8f5300;
   --warning-soft: #fdf0d8;
-  --danger: #d0332a;
+  --danger: #c4261d;
   --danger-soft: #fde9e7;
-  --shadow-lift: 0 24px 48px -24px rgb(40 50 150 / 0.28);
+  --shadow-lift: 0 26px 50px -32px rgb(48 20 120 / 0.38);
 }
 
 .dark {
-  --bg: #0c0e22;
-  --bg-subtle: #111430;
-  --surface: #161936;
-  --surface-muted: #222650;
-  --text: #eef0ff;
-  --text-muted: #b5b9df;
-  --text-subtle: #959ac4;
-  --border: #282c58;
-  --border-strong: #3c4178;
-  --accent: #8e99ff;
-  --accent-hover: #abb4ff;
-  --accent-soft: #232861;
-  --on-accent: #0c0e22;
-  --band: #1b1e52;
-  --band-raised: #2b2f6e;
+  --bg: #100b1c;
+  --bg-subtle: #161028;
+  --surface: #1b1430;
+  --surface-muted: #271e42;
+  --text: #f2eefc;
+  --text-muted: #c0b7da;
+  --text-subtle: #9f96bd;
+  --border: #2d2449;
+  --border-strong: #4a3d72;
+  --accent: #ad93ff;
+  --accent-hover: #c3b0ff;
+  --accent-soft: #2a1d55;
+  --on-accent: #150e26;
+  --band: #3a1d92;
+  --band-raised: #4a2aae;
+  --ink: #05030a;
   --success: #5fd6a3;
   --success-soft: #103a2c;
   --warning: #f4bd5c;
   --warning-soft: #3d2d0e;
   --danger: #ff8a80;
   --danger-soft: #46191c;
-  --shadow-lift: 0 24px 48px -24px rgb(0 0 0 / 0.6);
+  --shadow-lift: 0 26px 50px -32px rgb(0 0 0 / 0.75);
 }
 
 html {
   scroll-behavior: smooth;
 }
 
+/* Keep the page proportionate on 1440p and larger monitors. */
+@media (min-width: 2200px) {
+  html {
+    font-size: 118.75%;
+  }
+}
+
 body {
   background-color: var(--bg);
   color: var(--text);
-  font-family: var(--font-body-face), "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
 h2 {
-  font-family: var(--font-display);
-  letter-spacing: -0.028em;
+  letter-spacing: -0.03em;
   text-wrap: balance;
+}
+
+/* Wide, heavy Archivo carries the headlines and the wordmark. */
+.display {
+  font-stretch: 118%;
+  font-weight: 830;
+}
+
+@media (max-width: 639px) {
+  .display {
+    font-stretch: 105%;
+  }
 }
 
 code,
@@ -95,13 +117,21 @@ summary {
 }
 
 /* Motion */
-.hero-field {
-  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
 .enter {
   animation: enter 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms) both;
+}
+
+/* A headline line sliding up from behind its own baseline, once, on load. */
+.line-mask {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+}
+
+.line-mask > span {
+  display: block;
+  animation: line-up 0.8s cubic-bezier(0.16, 0.8, 0.2, 1) var(--delay, 0ms) both;
 }
 
 .lift {
@@ -113,125 +143,89 @@ summary {
   box-shadow: var(--shadow-lift);
 }
 
-@supports (animation-timeline: view()) {
-  .reveal {
-    animation: enter linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 220px;
-  }
+/* Set by the Reveal component the first time a block scrolls into view. */
+[data-reveal="waiting"] > .rise {
+  opacity: 0;
+  transform: translateY(24px);
 }
 
-.demo-beam {
-  position: absolute;
-  inset-inline: 0;
-  height: 4rem;
-  margin-top: -4rem;
-  border-bottom: 2px solid var(--accent);
-  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 18%, transparent));
-  animation: beam 7s ease-in-out infinite;
-  pointer-events: none;
+[data-reveal] > .rise {
+  transition: opacity 0.6s ease var(--delay, 0ms), transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms);
 }
 
-.demo-mark {
-  position: absolute;
-  border: 2px dashed var(--danger);
-  border-radius: 0.6rem;
-  animation: pin 7s ease both infinite;
+[data-reveal] .grow {
+  transform-origin: bottom;
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms);
 }
 
-.demo-pin {
-  position: absolute;
-  z-index: 1;
-  border-radius: 0.6rem;
-  background: var(--danger);
-  padding: 0.35rem 0.65rem;
-  color: var(--surface);
-  font-size: 0.75rem;
-  font-weight: 700;
-  box-shadow: var(--shadow-lift);
-  animation: pin 7s ease both infinite;
+[data-reveal="waiting"] .grow {
+  transform: scaleY(0.05);
 }
 
-.score-ring {
-  animation: ring 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+[data-reveal] .strike {
+  background: linear-gradient(currentColor, currentColor) left 55% / 100% 2px no-repeat;
+  transition: background-size 0.5s ease 0.7s;
 }
 
-.loading-bar {
-  animation: slide 1.2s ease-in-out infinite;
+[data-reveal="waiting"] .strike {
+  background-size: 0% 2px;
 }
 
-.pulse-dot {
-  animation: pulse-dot 1s ease-in-out infinite;
+.caret-blink {
+  animation: blink 1.1s steps(1) infinite;
 }
 
-.broken {
-  animation: shake 3s ease-in-out infinite;
+.scan {
+  animation: scan 1.4s ease-in-out infinite;
 }
 
-.speed {
-  animation: fill 3s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+.sweep {
+  animation: sweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
-.resize {
-  animation: resize 4s ease-in-out infinite;
+.ripple {
+  animation: ripple 1.1s ease-out 0.55s both;
 }
 
-.tick {
-  animation: tick 3s ease both infinite;
+.replay-fill {
+  transform-origin: left;
+  animation: fill var(--span, 3s) linear both;
 }
 
 @keyframes enter {
-  from { opacity: 0; transform: translateY(18px); }
+  from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: none; }
 }
 
-@keyframes beam {
-  0% { top: 0; opacity: 0; }
-  6% { opacity: 1; }
-  65% { top: 100%; opacity: 1; }
-  72%, 100% { top: 100%; opacity: 0; }
+@keyframes line-up {
+  from { transform: translateY(110%); }
+  to { transform: none; }
 }
 
-@keyframes pin {
-  0% { opacity: 0; transform: translateY(10px) scale(0.85); }
-  5% { opacity: 1; transform: translateY(-2px) scale(1.05); }
-  8%, 75% { opacity: 1; transform: none; }
-  82%, 100% { opacity: 0; transform: none; }
+@keyframes blink {
+  50% { opacity: 0; }
 }
 
-@keyframes ring {
-  from { stroke-dashoffset: var(--ring); }
-}
-
-@keyframes slide {
+@keyframes scan {
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
 }
 
-@keyframes pulse-dot {
-  50% { opacity: 0.3; transform: scale(0.7); }
+@keyframes sweep {
+  0% { top: 0; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
 }
 
-@keyframes shake {
-  0%, 70%, 100% { transform: none; }
-  75%, 85% { transform: translateX(-4px) rotate(-6deg); }
-  80%, 90% { transform: translateX(4px) rotate(6deg); }
+@keyframes ripple {
+  from { opacity: 0.9; transform: scale(0.2); }
+  to { opacity: 0; transform: scale(2.4); }
 }
 
 @keyframes fill {
-  0% { width: 4%; }
-  70%, 100% { width: 92%; }
-}
-
-@keyframes resize {
-  0%, 20%, 100% { width: 9rem; }
-  50%, 70% { width: 4.5rem; }
-}
-
-@keyframes tick {
-  0% { opacity: 0; transform: scale(0.3); }
-  15%, 85% { opacity: 1; transform: none; }
-  100% { opacity: 0; }
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -239,15 +233,13 @@ summary {
     scroll-behavior: auto;
   }
   *,
-  .reveal,
-  .enter,
-  .demo-mark,
-  .demo-pin,
-  .tick {
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }
-  .demo-beam {
+  .sweep,
+  .ripple {
     display: none;
   }
 }

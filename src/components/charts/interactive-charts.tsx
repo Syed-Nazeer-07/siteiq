@@ -113,7 +113,7 @@ export function TrendLineChart({
                 textAnchor="end"
                 fontSize="10"
                 fill="var(--text-subtle)"
-                fontFamily="var(--font-geist-mono)"
+                fontFamily="var(--font-mono-face)"
               >
                 {labelVal}
               </text>

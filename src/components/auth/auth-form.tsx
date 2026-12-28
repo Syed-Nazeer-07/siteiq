@@ -255,7 +255,7 @@ export function AuthForm({
 
       <p className="mt-6 text-sm text-[var(--on-band-muted)]">
         Just want a quick look?{" "}
-        <Link href="/" className="font-semibold text-[var(--on-band)] underline">
+        <Link href="/#check" className="font-semibold text-[var(--on-band)] underline">
           Check a site without an account
         </Link>
       </p>
