@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListChecks, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { AddWebsiteForm } from "@/components/testing/add-website-form";
+import { AddWebsiteForm, type AddedWebsite } from "@/components/testing/add-website-form";
 import {
   Button,
   Input,
@@ -25,7 +25,7 @@ export function NewTestClient({
   initialSuites: SuiteWithCases[];
 }) {
   const router = useRouter();
-  const [websites, setWebsites] = useState<WebsiteRecord[]>(initialWebsites);
+  const [websites, setWebsites] = useState<AddedWebsite[]>(initialWebsites);
   const [suites, setSuites] = useState<SuiteWithCases[]>(initialSuites);
   const [selectedWebsiteId, setSelectedWebsiteId] = useState(initialWebsites[0]?.id ?? "");
   const [mode, setMode] = useState<"auto" | "nl" | "custom">("auto");
@@ -44,7 +44,7 @@ export function NewTestClient({
 
   const loadData = async () => {
     const [wRes, sRes] = await Promise.all([fetch("/api/websites"), fetch("/api/suites")]);
-    const wJson = (await wRes.json()) as { websites?: WebsiteRecord[] };
+    const wJson = (await wRes.json()) as { websites?: AddedWebsite[] };
     const sJson = (await sRes.json()) as { suites?: SuiteWithCases[] };
     const list = wJson.websites ?? [];
     setWebsites(list);

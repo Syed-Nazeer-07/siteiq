@@ -9,11 +9,9 @@ export default async function OnboardingPage() {
   if (!auth) {
     redirect("/auth");
   }
+  if (auth.activeWorkspace) {
+    redirect("/app");
+  }
 
-  return (
-    <OnboardingWizard
-      initialWorkspaceId={auth.activeWorkspace?.id ?? null}
-      initialWorkspaceName={auth.activeWorkspace?.name ?? null}
-    />
-  );
+  return <OnboardingWizard />;
 }
