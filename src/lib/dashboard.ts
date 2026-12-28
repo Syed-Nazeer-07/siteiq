@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { pagesSeen } from "@/lib/run-pages";
 
 export async function getWorkspaceDashboardData(wsId: string) {
   const db = getDb();
@@ -38,6 +39,31 @@ export async function getWorkspaceDashboardData(wsId: string) {
     websites.map((w) => runsRes.items.find((r) => r.website_id === w.id && r.status === "completed")?.id)
   );
   const openFindings = findings.filter((f) => f.status === "open" && latest.has(f.run_id)).sort((a, b) => rank[a.severity] - rank[b.severity]);
+  // Screenshots for the newest finished test of each website and for the last few tests.
+  const finished = websites.slice(0, 12).map((w) => runsRes.items.find((r) => r.website_id === w.id && r.status === "completed"));
+  const shown = [...new Set([...finished.flatMap((r) => (r ? [r.id] : [])), ...runsRes.items.slice(0, 3).map((r) => r.id)])];
+  const pages = new Map(
+    await Promise.all(shown.map(async (id) => [id, pagesSeen(await db.listExecutionSteps(wsId, id))] as const))
+  );
+
+  const report = (websiteId: string) => {
+    const run = finished.find((r) => r?.website_id === websiteId);
+    if (!run) return null;
+    const seen = pages.get(run.id)!;
+    return {
+      runId: run.id,
+      finishedAt: run.completed_at,
+      seconds:
+        run.started_at && run.completed_at
+          ? Math.round((Date.parse(run.completed_at) - Date.parse(run.started_at)) / 1000)
+          : null,
+      metrics: run.metrics_json,
+      pages: seen.pages,
+      screenshots: seen.screenshots,
+      findings: openFindings.filter((f) => f.run_id === run.id),
+    };
+  };
+
   const healthyEvents = events.filter((e) => e.status === "healthy" || e.status === "changed");
   const uptimePct =
     events.length > 0 ? Math.round((healthyEvents.length / events.length) * 1000) / 10 : null;
@@ -64,8 +90,9 @@ export async function getWorkspaceDashboardData(wsId: string) {
       name,
       url,
       lastRun: runsRes.items.find((r) => r.website_id === id) ?? null,
+      report: report(id),
     })),
-    recentRuns: runsRes.items.slice(0, 6),
+    recentRuns: runsRes.items.slice(0, 3).map((run) => ({ ...run, cover: pages.get(run.id)?.pages[0]?.screenshotId ?? null })),
     recentFindings: openFindings.slice(0, 8),
     recentCompetitorChanges: changes.slice(0, 6),
     monitors: monitors.slice(0, 6),

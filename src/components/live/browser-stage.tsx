@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Maximize2, Minimize2, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { ChevronDown, ChevronUp, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { ExecutionStepRecord } from "@/lib/db/types";
 import { pointerVerb, stepName } from "./step-names";
 
@@ -26,7 +26,7 @@ function useLoadedFrame(step: ExecutionStepRecord | null) {
 const percent = (value: number, total: number) => `${(value / total) * 100}%`;
 
 const iconButton =
-  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]";
+  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] text-white/75 hover:bg-white/15 hover:text-white";
 
 export function BrowserStage({
   frame,
@@ -75,22 +75,22 @@ export function BrowserStage({
   return (
     <div
       ref={box}
-      className={`flex min-w-0 flex-col overflow-hidden rounded-[4px] border border-[var(--border)] bg-[var(--surface)] ${fullscreen ? "h-screen" : ""}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-md border-2 border-[var(--rule)] bg-[var(--surface)] ${fullscreen ? "h-screen" : ""}`}
     >
-      <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2">
+      <div className="flex items-center gap-2 bg-[var(--head)] px-3 py-2 text-white">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-xs">{shown?.meta_json?.url || fallbackUrl}</p>
-          <p className="truncate text-xs text-[var(--text-subtle)]">
+          <p className="truncate text-sm font-semibold">{shown?.meta_json?.url || fallbackUrl}</p>
+          <p className="truncate text-xs text-white/70">
             {shown?.meta_json?.title || "Page title appears with the first screenshot"}
           </p>
         </div>
-        <span className="hidden shrink-0 font-mono text-xs text-[var(--text-subtle)] sm:inline">
+        <span className="hidden shrink-0 text-xs text-white/70 sm:inline">
           {width}×{height}
         </span>
         {!fullscreen && (
           <>
             <button type="button" className={`${iconButton} hidden lg:inline-flex`} onClick={() => onWide(!wide)} aria-pressed={wide} title={wide ? "Show steps beside the browser" : "Widen the browser"}>
-              {wide ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
+              {wide ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               <span className="sr-only">{wide ? "Show steps beside the browser" : "Widen the browser"}</span>
             </button>
             <button type="button" className={iconButton} onClick={() => onMinimize(!minimized)} aria-expanded={!minimized} title={minimized ? "Show the browser" : "Minimize the browser"}>

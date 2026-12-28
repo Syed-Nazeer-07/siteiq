@@ -129,7 +129,18 @@ async function callJsonLlm(systemPrompt: string, userPrompt: string): Promise<st
   return null;
 }
 
-function defaultCauseAndFix(finding: FindingRecord): { cause: string; fix: string } {
+/** One answer per accessibility rule the test checks, so the advice matches the problem. */
+const ACCESSIBILITY_FIXES: Record<string, string> = {
+  "html-has-lang": 'Add a lang attribute to the <html> element, such as <html lang="en">.',
+  "document-title": "Give the page a <title> that says what it is.",
+  "image-alt": 'Add alt text that describes each image, or alt="" if it is only decoration.',
+  "form-label": "Connect a <label> to each form field, or add an aria-label.",
+  "page-has-h1": "Add one <h1> that names the page.",
+  "heading-order": "Use heading levels in order. After an <h1> comes an <h2>, not an <h3>.",
+  "color-contrast": "Darken the text or lighten its background until the contrast is at least 4.5 to 1.",
+};
+
+export function defaultCauseAndFix(finding: FindingRecord): { cause: string; fix: string } {
   if (/mixed[- ]content/i.test(`${finding.title} ${finding.description}`)) {
     return {
       cause: "An HTTPS page asks for a file over plain HTTP, so the browser blocks it.",
@@ -160,7 +171,9 @@ function defaultCauseAndFix(finding: FindingRecord): { cause: string; fix: strin
     case "accessibility":
       return {
         cause: "DOM node violates WCAG semantic/labeling/contrast checks.",
-        fix: "Add descriptive alt attributes, explicit form <label> associations, sequential headings, or higher contrast tokens.",
+        fix:
+          ACCESSIBILITY_FIXES[finding.title.match(/\(([a-z0-9-]+)\)/)?.[1] ?? ""] ??
+          "Review the captured evidence and selector on the affected page.",
       };
     case "responsive":
       return {

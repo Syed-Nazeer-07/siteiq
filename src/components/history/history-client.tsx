@@ -1,5 +1,6 @@
 "use client";
 
+import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
 import Link from "next/link";
@@ -81,6 +82,16 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
         </Select>
         }
       />
+
+      {runs.length > 0 && (
+        <Facts
+          items={[
+            { title: runs.length, text: runs.length === 1 ? "test listed" : "tests listed" },
+            { title: runs.filter((r) => r.status === "completed").length, text: "completed" },
+            { title: runs.filter((r) => r.status === "failed" || r.status === "blocked_by_captcha").length, text: "did not finish" },
+          ]}
+        />
+      )}
 
       {(scorePoints.length >= 2 || loadPoints.length >= 2) && (
         <div className="grid gap-4 lg:grid-cols-2">

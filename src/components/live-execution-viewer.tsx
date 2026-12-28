@@ -7,6 +7,7 @@ import { Pause, Play, Square } from "lucide-react";
 import { BrowserStage } from "@/components/live/browser-stage";
 import { stepName } from "@/components/live/step-names";
 import { Button, Panel, StatusBadge } from "@/components/ui/primitives";
+import { pagesSeen } from "@/lib/run-pages";
 import { useStoredFlag } from "@/lib/use-stored-flag";
 import type {
   ExecutionStepRecord,
@@ -38,7 +39,7 @@ function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isAct
 
   return (
     <Panel>
-      <h2 className="border-b border-[var(--border)] px-4 py-3 text-lg font-bold">
+      <h2 className="border-b-2 border-[var(--rule)] px-4 py-3 text-xl">
         {sorted.length === 1 ? "1 issue to fix" : `${sorted.length} issues to fix`}
       </h2>
       {sorted.length === 0 ? (
@@ -228,25 +229,34 @@ export function LiveExecutionViewer({
     ["Page load", metrics?.loadEventMs, " ms"],
   ];
 
+  const issueList = [...new Map(findings.map((f) => [`${f.title}|${f.description}`, f])).values()];
+  const { pages } = pagesSeen(steps);
+  const host = URL.canParse(run.target_url) ? new URL(run.target_url).host : run.target_url;
+
   const tabs = [
-    ["issues", `Issues (${new Set(findings.map((f) => `${f.title}|${f.description}`)).size})`],
+    ["issues", `Issues (${issueList.length})`],
     ["screenshots", `Screenshots (${screenshots.length})`],
     ["summary", "Summary"],
   ] as const;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-[var(--rule)] pb-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold">Test run</h1>
+          <h1 className="break-words text-3xl sm:text-4xl">
+            {isActive ? "Testing" : "Test of"} {host}
+          </h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
             <StatusBadge status={run.status} />
-            {run.health_score !== null && <span className=" text-sm font-semibold">{run.health_score}/100</span>}
-            <span className=" text-sm text-[var(--text-muted)]" title="Time since the run started">
+            {isActive && steps.length > 0 && (
+              <span className="rounded-[3px] bg-[var(--highlight)] px-2 py-0.5 text-xs font-extrabold text-[#0c2226]">Step {steps.length}</span>
+            )}
+            {run.health_score !== null && <span className="text-sm font-bold">{run.health_score}/100</span>}
+            <span className="text-sm text-[var(--text-muted)]" title="Time since the run started">
               {run.status === "queued" ? "Waiting to start" : clock}
             </span>
+            <span className="min-w-0 break-all text-sm text-[var(--text-muted)]">{run.target_url}</span>
           </div>
-          <p className="mt-1 break-all text-xs text-[var(--text-muted)]">{run.target_url}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -298,66 +308,117 @@ export function LiveExecutionViewer({
         </div>
       )}
       {isActive && (
-        <p className="border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-sm" aria-live="polite">
-          <span className="font-semibold">Now: </span>
+        <p className="border-l-8 border-[var(--highlight)] bg-[var(--bg-subtle)] px-4 py-2.5 text-base" aria-live="polite">
+          <span className="font-extrabold">Now: </span>
           <span className="break-all">{run.current_action}</span>
         </p>
       )}
 
-      <div ref={stageArea} className={`grid gap-4 ${wide ? "" : "lg:grid-cols-[minmax(0,1fr)_17rem]"}`}>
-        <BrowserStage
-          frame={frame}
-          totalSteps={steps.length}
-          fallbackUrl={run.target_url}
-          isActive={isActive}
-          following={!selectedStepId}
-          onFollow={() => setSelectedStepId(null)}
-          minimized={minimized}
-          onMinimize={setMinimized}
-          wide={wide}
-          onWide={setWide}
-        />
+      {/* The browser comes first on a phone; on a wide screen the steps run down its left side. */}
+      <div ref={stageArea} className={`grid gap-4 ${wide ? "" : "lg:grid-cols-[18rem_minmax(0,1fr)]"}`}>
+        <div className={`min-w-0 space-y-4 ${wide ? "" : "lg:order-2"}`}>
+          <BrowserStage
+            frame={frame}
+            totalSteps={steps.length}
+            fallbackUrl={run.target_url}
+            isActive={isActive}
+            following={!selectedStepId}
+            onFollow={() => setSelectedStepId(null)}
+            minimized={minimized}
+            onMinimize={setMinimized}
+            wide={wide}
+            onWide={setWide}
+          />
 
-        <Panel className="relative min-w-0">
+          {(pages.length > 0 || (isActive && issueList.length > 0)) && (
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+              {pages.length > 0 && (
+                <div className="min-w-0 flex-1">
+                  <h2 className="mb-2 text-lg">{pages.length === 1 ? "1 page seen" : `${pages.length} pages seen`}</h2>
+                  <ul className="flex gap-3 overflow-x-auto pb-1">
+                    {pages.map((page) => (
+                      <li key={page.url} className="w-36 shrink-0">
+                        <button
+                          type="button"
+                          title={page.url}
+                          className="block w-full text-left"
+                          onClick={() => {
+                            const step = withFrames.find((s) => s.screenshot_id === page.screenshotId);
+                            if (step) choose(step.id);
+                          }}
+                        >
+                          <img
+                            src={`/api/screenshots/${page.screenshotId}`}
+                            alt=""
+                            loading="lazy"
+                            className={`aspect-[16/10] w-full rounded-[3px] border-2 object-cover object-top ${
+                              frame?.screenshot_id === page.screenshotId ? "border-[var(--spark)]" : "border-[var(--rule)]"
+                            }`}
+                          />
+                          <span className="mt-1 block truncate text-xs font-bold">{page.label}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {isActive && issueList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTab("issues")}
+                  className="rounded-md bg-[var(--highlight)] px-5 py-4 text-left text-[#0c2226] xl:w-80 xl:shrink-0"
+                >
+                  <span className="display block text-2xl">{issueList.length === 1 ? "1 issue so far" : `${issueList.length} issues so far`}</span>
+                  <span className="mt-1 block break-words text-sm font-semibold">{issueList[issueList.length - 1]!.title}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <Panel className={`relative min-w-0 ${wide ? "" : "lg:order-1"}`}>
           {/* Absolute on wide screens so the list follows the browser's height instead of stretching it. */}
-          <div className={`flex max-h-80 flex-col ${wide || minimized ? "" : "lg:absolute lg:inset-0 lg:max-h-none"}`}>
-            <h2 className="border-b border-[var(--border)] px-3 py-2 text-sm font-bold">
-              Steps <span className="font-normal text-[var(--text-subtle)]">{steps.length}</span>
+          <div className={`flex max-h-96 flex-col ${wide || minimized ? "" : "lg:absolute lg:inset-0 lg:max-h-none"}`}>
+            <h2 className="border-b-2 border-[var(--rule)] px-3 py-2 text-lg">
+              {steps.length === 1 ? "1 step" : `${steps.length} steps`}
             </h2>
-            <ol ref={stepList} className="min-h-0 flex-1 divide-y divide-[var(--border)] overflow-y-auto">
+            <ol ref={stepList} className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
               {steps.length === 0 && (
-                <li className="p-3 text-sm text-[var(--text-muted)]">
+                <li className="p-2 text-sm text-[var(--text-muted)]">
                   {isActive ? "The first step appears once the page has loaded." : "No steps were recorded."}
                 </li>
               )}
-              {steps.map((step) => (
-                <li key={step.id}>
-                  <button
-                    type="button"
-                    onClick={() => choose(step.id)}
-                    aria-current={frame?.id === step.id ? "step" : undefined}
-                    className={`w-full px-3 py-2 text-left hover:bg-[var(--bg-subtle)] ${
-                      (selected ?? frame)?.id === step.id ? "bg-[var(--accent-soft)]" : ""
-                    }`}
-                  >
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold">
-                        {step.step_number}. {stepName(step.action)}
+              {steps.map((step) => {
+                const on = (selected ?? frame)?.id === step.id;
+                return (
+                  <li key={step.id}>
+                    <button
+                      type="button"
+                      onClick={() => choose(step.id)}
+                      aria-current={frame?.id === step.id ? "step" : undefined}
+                      className={`w-full rounded-[3px] border-l-[6px] px-3 py-2 text-left ${
+                        step.status === "failed" ? "border-[var(--spark)]" : "border-[var(--accent)]"
+                      } ${on ? "bg-[var(--highlight)] text-[#0c2226]" : "hover:bg-[var(--surface-muted)]"}`}
+                    >
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-bold">
+                          {step.step_number}. {stepName(step.action)}
+                        </span>
+                        <span className={`shrink-0 text-xs ${step.status === "failed" ? "font-bold" : ""}`}>
+                          {step.status === "failed" ? "Failed" : step.status === "skipped" ? "Skipped" : step.duration_ms > 0 ? `${step.duration_ms} ms` : ""}
+                        </span>
                       </span>
-                      <span className={`shrink-0 text-xs ${step.status === "failed" ? "font-semibold text-[var(--danger)]" : "text-[var(--text-subtle)]"}`}>
-                        {step.status === "failed" ? "Failed" : step.status === "skipped" ? "Skipped" : step.duration_ms > 0 ? `${step.duration_ms} ms` : ""}
-                      </span>
-                    </span>
-                    <span className="line-clamp-2 break-all text-xs text-[var(--text-muted)]">{step.detail || step.target}</span>
-                  </button>
-                </li>
-              ))}
+                      <span className={`line-clamp-2 break-all text-xs ${on ? "" : "text-[var(--text-muted)]"}`}>{step.detail || step.target}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         </Panel>
       </div>
 
-      <div role="tablist" aria-label="Run output" className="flex gap-1 border-b border-[var(--border)]">
+      <div role="tablist" aria-label="Run output" className="flex gap-1 border-b-2 border-[var(--rule)]">
         {tabs.map(([key, label]) => (
           <button
             key={key}
@@ -367,8 +428,8 @@ export function LiveExecutionViewer({
             aria-selected={tab === key}
             aria-controls="run-output"
             onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${
-              tab === key ? "border-[var(--accent)] text-[var(--text)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+            className={`px-4 py-2 text-sm font-bold ${
+              tab === key ? "rounded-t-md bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"
             }`}
           >
             {label}

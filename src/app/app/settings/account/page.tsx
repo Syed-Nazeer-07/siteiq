@@ -49,7 +49,7 @@ export default function AccountSettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Your account</h1>
+        <h1 className="text-3xl sm:text-5xl">Your account</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Your name and password.
         </p>

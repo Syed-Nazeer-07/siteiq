@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import crypto from "node:crypto";
 import { getCredentialsEncryptionKeyMaterial } from "./env";
 
@@ -35,7 +36,8 @@ export function decryptSecretJson<T = Record<string, string>>(token: string | nu
 }
 
 export function redactSecrets(input: string, knownSecrets: string[] = []): string {
-  let out = input;
+  // Browser errors arrive with terminal colour codes, which would show as stray characters.
+  let out = stripVTControlCharacters(input);
   for (const secret of knownSecrets) {
     if (secret && secret.length >= 3) {
       out = out.split(secret).join("[REDACTED]");

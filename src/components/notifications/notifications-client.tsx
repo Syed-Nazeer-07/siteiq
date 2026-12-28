@@ -40,7 +40,7 @@ export function NotificationsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Alerts</h1>
+          <h1 className="text-3xl sm:text-5xl">Alerts</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             Alerts from downtime incidents, SSL thresholds, test regressions, and competitor updates.
           </p>
