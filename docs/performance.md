@@ -2,6 +2,42 @@
 
 Measured on a Windows ARM64 laptop against local production builds. These are not live-site measurements.
 
+## Moving between signed-in pages
+
+Measured with `scripts/perf-nav.ts`: a local production build, 12 finished tests across 4 websites, 80 ms added between
+browser and server and 25 ms to every database call (median of 5). The delays stand in for distance; they are not live
+measurements.
+
+| Click | Before | After, pointer rested 200 ms first | After, no hover (touch) |
+| --- | --- | --- | --- |
+| Home to Websites | 319 ms | 174 ms | about 320 ms |
+| Websites to Tests | 316 ms | 125 ms | 293 ms |
+| Tests to Monitoring | 318 ms | 90 ms | 307 ms |
+| Monitoring to Competitors | 316 ms | 139 ms | 310 ms |
+| Competitors to Reports | 319 ms | 109 ms | 246 ms |
+| Back to a page seen in the last 30 s | 313 ms | 9 to 11 ms | 11 to 12 ms |
+| Reports to Settings | 314 ms | 106 ms | 267 ms |
+
+Full page loads are unchanged (395 to 425 ms before, 400 to 444 ms after). A first visit in a fresh browser also
+downloads that page's script, about 100 ms here; browsers then keep it until the next deployment.
+
+Causes, and what changed:
+
+- Every click took about 315 ms whatever the page needed, because `app/loading.tsx` showed a skeleton and React then
+  holds the real page back for 300 ms. The skeleton is now a Suspense boundary in the layout, so it appears on a first
+  load only. On a click the chosen tab lights up and the old page fades until the new one is there.
+- Pages are fetched when a link is pointed at, and kept for 30 s. Every change made in the browser drops them
+  (`lib/api-write.ts`, and the run dock when a test moves on). A change made elsewhere, such as on another device or
+  by a scheduled check, can take up to 30 s to appear.
+- Settings pages load their data with the HTML instead of fetching it after the page is shown.
+- The Websites page no longer runs every query of the Home page.
+- Every API function carried the 94 MB serverless browser. Only routes that can start one do now; the others are 2 to
+  3 MB.
+
+Live, before these changes (Vercel and Supabase logs, 28 minutes of real use): pages rendered in 70 to 500 ms when warm
+(one took 1.2 s), cold pages in about 450 to 500 ms, cold API calls in 1.0 to 1.6 s, and single database calls in 6 to
+65 ms. The effect of the smaller functions on cold starts has not been measured; it needs a deployment.
+
 ## Database round trips
 
 A fixed 100 ms delay was added to every database call to stand in for network distance, then the old and new code

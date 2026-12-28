@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListChecks, Play, Plus, Sparkles, Trash2 } from "lucide-react";
+import { apiWrite } from "@/lib/api-write";
 import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import { AddWebsiteForm, type AddedWebsite } from "@/components/testing/add-website-form";
@@ -94,7 +95,7 @@ export function NewTestClient({
     e.preventDefault();
     if (!selectedWebsiteId || !suiteName.trim() || pendingCases.length === 0) return;
     setError(null);
-    const res = await fetch("/api/suites", {
+    const res = await apiWrite("/api/suites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -135,7 +136,7 @@ export function NewTestClient({
 
   const handleDeleteSuite = async (id: string) => {
     if (!window.confirm("Delete this saved set of tests?")) return;
-    await fetch(`/api/suites/${id}`, { method: "DELETE" });
+    await apiWrite(`/api/suites/${id}`, { method: "DELETE" });
     await loadData();
   };
 

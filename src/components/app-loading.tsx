@@ -1,5 +1,5 @@
-/** Shown the moment a link is clicked, and prefetched, so navigation never looks stuck. */
-export default function AppLoading() {
+/** The frame of a page whose data is still on its way, on a first load. */
+export function AppLoading() {
   const block = "animate-pulse bg-[var(--surface-muted)] motion-reduce:animate-none";
   return (
     <div className="space-y-6" role="status">

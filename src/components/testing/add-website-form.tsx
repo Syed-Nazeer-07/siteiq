@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useState } from "react";
+import { apiWrite } from "@/lib/api-write";
 import { Button, Input } from "@/components/ui/primitives";
 import { normalizeInputUrl } from "@/lib/url-input";
 import type { WebsiteRecord } from "@/lib/db/types";
@@ -9,7 +10,7 @@ import type { WebsiteRecord } from "@/lib/db/types";
 export type AddedWebsite = Pick<WebsiteRecord, "id" | "name" | "url">;
 
 const post = async <T,>(path: string, body: unknown): Promise<T> => {
-  const res = await fetch(path, {
+  const res = await apiWrite(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

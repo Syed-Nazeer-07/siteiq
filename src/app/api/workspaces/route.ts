@@ -4,6 +4,7 @@ import { slugifyWorkspaceName } from "@/lib/auth/crypto";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getAuthContext, setActiveWorkspaceCookie } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { getWorkspaceOverview } from "@/lib/workspace-overview";
 
 const CreateWorkspaceSchema = z.object({
   name: z.string().min(2).max(80),
@@ -22,25 +23,13 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const db = getDb();
   const activeId = auth.activeWorkspace?.id;
-  let members: Awaited<ReturnType<typeof db.listWorkspaceMembers>> = [];
-  let quota: Awaited<ReturnType<typeof db.getOrCreateQuota>> | null = null;
-  let auditLogs: Awaited<ReturnType<typeof db.listAuditLogs>> = [];
-
-  if (activeId) {
-    const periodKey = new Date().toISOString().slice(0, 7);
-    members = await db.listWorkspaceMembers(activeId);
-    quota = await db.getOrCreateQuota(activeId, periodKey);
-    auditLogs = await db.listAuditLogs(activeId, 50);
-  }
+  const overview = activeId ? await getWorkspaceOverview(activeId) : { members: [], quota: null, auditLogs: [] };
 
   return NextResponse.json({
     workspaces: auth.workspaces,
     activeWorkspace: auth.activeWorkspace,
-    members,
-    quota,
-    auditLogs,
+    ...overview,
   });
 }
 

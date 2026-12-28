@@ -1,6 +1,6 @@
 import { ProjectsClient, type SafeWebsite } from "@/components/projects/projects-client";
 import { getAuthContext } from "@/lib/auth/session";
-import { getWorkspaceDashboardData } from "@/lib/dashboard";
+import { getWebsiteSummaries } from "@/lib/dashboard";
 import { getDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -11,18 +11,12 @@ export default async function ProjectsPage() {
   if (!wsId) return null;
 
   const db = getDb();
-  const [projects, rawWebsites, dashboard] = await Promise.all([
+  const websitesQuery = db.listWebsites(wsId);
+  const [projects, rawWebsites, latest] = await Promise.all([
     db.listProjects(wsId),
-    db.listWebsites(wsId),
-    getWorkspaceDashboardData(wsId),
+    websitesQuery,
+    websitesQuery.then((list) => getWebsiteSummaries(wsId, list)),
   ]);
-  const latest = Object.fromEntries(
-    dashboard.websites.flatMap((w) =>
-      w.report
-        ? [[w.id, { cover: w.report.pages[0]?.screenshotId ?? null, issues: new Set(w.report.findings.map((f) => `${f.title}|${f.description}`)).size, runId: w.report.runId }]]
-        : []
-    )
-  );
 
   const websites: SafeWebsite[] = rawWebsites.map(({ encrypted_credentials, ...rest }) => ({
     ...rest,

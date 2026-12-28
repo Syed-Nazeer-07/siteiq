@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { CheckCheck, Mail } from "lucide-react";
+import { apiWrite } from "@/lib/api-write";
 import { Button, EmptyState, Panel, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDateTime } from "@/lib/format-date";
 import type { NotificationRecord } from "@/lib/db/types";
@@ -23,7 +24,7 @@ export function NotificationsClient({
   };
 
   const markRead = async (id: string, isRead: boolean) => {
-    await fetch(`/api/notifications/${id}`, {
+    await apiWrite(`/api/notifications/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isRead }),
@@ -32,7 +33,7 @@ export function NotificationsClient({
   };
 
   const markAllRead = async () => {
-    await fetch("/api/notifications", { method: "POST" });
+    await apiWrite("/api/notifications", { method: "POST" });
     await reload();
   };
 

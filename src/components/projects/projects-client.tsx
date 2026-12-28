@@ -1,7 +1,8 @@
 "use client";
 
+import { apiWrite } from "@/lib/api-write";
+import { AppLink } from "@/components/ui/app-link";
 import { PageHeader } from "@/components/ui/page-header";
-import Link from "next/link";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Plus, Trash2 } from "lucide-react";
@@ -54,7 +55,7 @@ export function ProjectsClient({
   const createProject = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/projects", {
+    const res = await apiWrite("/api/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: projName, description: projDesc }),
@@ -72,7 +73,7 @@ export function ProjectsClient({
 
   const removeSignIn = async (id: string) => {
     if (!window.confirm("Remove the saved test sign-in for this website?")) return;
-    const res = await fetch(`/api/websites/${id}`, {
+    const res = await apiWrite(`/api/websites/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ testCredentials: null }),
@@ -97,13 +98,13 @@ export function ProjectsClient({
 
   const deleteWebsite = async (id: string) => {
     if (!window.confirm("Delete this website? Its tests and results are deleted with it.")) return;
-    await fetch(`/api/websites/${id}`, { method: "DELETE" });
+    await apiWrite(`/api/websites/${id}`, { method: "DELETE" });
     await reload();
   };
 
   const deleteProject = async (id: string) => {
     if (!window.confirm("Delete this project and every website in it?")) return;
-    await fetch(`/api/projects/${id}`, { method: "DELETE" });
+    await apiWrite(`/api/projects/${id}`, { method: "DELETE" });
     await reload();
   };
 
@@ -194,9 +195,9 @@ export function ProjectsClient({
                       return (
                         <li key={site.id} className="flex min-w-0 flex-col overflow-hidden rounded-md border-2 border-[var(--rule)]">
                           {last?.cover ? (
-                            <Link href={`/app/live/${last.runId}`}>
+                            <AppLink href={`/app/live/${last.runId}`}>
                               <img src={`/api/screenshots/${last.cover}`} alt={`${site.name} as the last test saw it`} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
-                            </Link>
+                            </AppLink>
                           ) : (
                             <p className="display flex aspect-[16/10] items-center justify-center bg-[var(--bg-subtle)] text-2xl">
                               {last ? "No screenshot" : "Not tested yet"}

@@ -303,3 +303,14 @@ summary {
     font-stretch: 105%;
   }
 }
+
+/* Between a click and the next page: the page being left steps back at once. */
+.app-ui:has(a [data-pending]) main {
+  cursor: progress;
+  opacity: 0.55;
+  transition: opacity 0.15s linear 0.1s;
+}
+
+.app-ui nav:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) {
+  border-bottom-color: transparent;
+}

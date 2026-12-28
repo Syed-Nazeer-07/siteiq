@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AppLink } from "@/components/ui/app-link";
 import { AddWebsiteForm } from "@/components/testing/add-website-form";
 import { Button, Panel, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDateTime } from "@/lib/format-date";
@@ -72,9 +72,9 @@ function WebsiteReport({ site, starting, onTest }: { site: Website; starting: bo
         </div>
         <div className="flex gap-2">
           {report && (
-            <Link href={`/app/live/${report.runId}`} className="inline-flex h-10 items-center rounded-md border-2 border-[var(--rule)] px-4 text-sm font-bold hover:bg-[var(--surface-muted)]">
+            <AppLink href={`/app/live/${report.runId}`} className="inline-flex h-10 items-center rounded-md border-2 border-[var(--rule)] px-4 text-sm font-bold hover:bg-[var(--surface-muted)]">
               Open report
-            </Link>
+            </AppLink>
           )}
           <Button disabled={starting} onClick={onTest}>
             {starting ? "Starting" : lastRun ? "Test again" : "Test it now"}
@@ -83,14 +83,14 @@ function WebsiteReport({ site, starting, onTest }: { site: Website; starting: bo
       </div>
 
       {unfinished && (
-        <Link
+        <AppLink
           href={`/app/live/${unfinished.id}`}
           className="flex flex-wrap items-center gap-3 rounded-md border-l-8 bg-[var(--bg-subtle)] px-4 py-3 text-sm hover:underline"
           style={{ borderColor: TONE[unfinished.status] ?? "var(--rule)" }}
         >
           <StatusBadge status={unfinished.status} />
           <span className="font-semibold">The newest test of this website has no finished result. Open it</span>
-        </Link>
+        </AppLink>
       )}
 
       {!report ? (
@@ -116,9 +116,9 @@ function WebsiteReport({ site, starting, onTest }: { site: Website; starting: bo
             <div className="min-w-0">
               {cover ? (
                 <>
-                  <Link href={`/app/live/${report.runId}`} className="block overflow-hidden rounded-md border-2 border-[var(--rule)]">
+                  <AppLink href={`/app/live/${report.runId}`} className="block overflow-hidden rounded-md border-2 border-[var(--rule)]">
                     <Shot id={cover.screenshotId} alt={`${cover.label} page as the test saw it`} />
-                  </Link>
+                  </AppLink>
                   {report.pages.length > 1 && (
                     <ul className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4">
                       {report.pages.slice(0, 8).map((page) => (
@@ -142,10 +142,10 @@ function WebsiteReport({ site, starting, onTest }: { site: Website; starting: bo
                 <ul className="space-y-2">
                   {issues.slice(0, 4).map((f) => (
                     <li key={f.id}>
-                      <Link href={`/app/live/${f.run_id}`} className="block rounded-md border-t-8 border-[var(--spark)] bg-[var(--danger-soft)] px-4 py-3 hover:underline">
+                      <AppLink href={`/app/live/${f.run_id}`} className="block rounded-md border-t-8 border-[var(--spark)] bg-[var(--danger-soft)] px-4 py-3 hover:underline">
                         <span className="block break-words font-bold">{f.title}</span>
                         <span className="mt-0.5 block break-words text-sm">{f.description}</span>
-                      </Link>
+                      </AppLink>
                     </li>
                   ))}
                   {issues.length > 4 && <li className="text-sm font-bold">And {issues.length - 4} more in the report.</li>}
@@ -241,9 +241,9 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 <p className="mt-2 break-words text-sm font-semibold">
                   {worst.title} on {bare(worst.page_url)}
                 </p>
-                <Link href={`/app/live/${worst.run_id}`} className="mt-4 self-start rounded-md bg-[#0c2226] px-4 py-2 text-sm font-bold text-white hover:opacity-90">
+                <AppLink href={`/app/live/${worst.run_id}`} className="mt-4 self-start rounded-md bg-[#0c2226] px-4 py-2 text-sm font-bold text-white hover:opacity-90">
                   View issue
-                </Link>
+                </AppLink>
               </>
             ) : (
               <p className="mt-2 text-sm font-semibold">The latest tests found nothing to fix.</p>
@@ -278,9 +278,9 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
           <aside className="min-w-0">
             <div className="mb-3 flex items-baseline justify-between gap-3">
               <h2 className="text-xl">Your websites</h2>
-              <Link href="/app/projects" className="text-sm font-bold text-[var(--accent)] hover:underline">
+              <AppLink href="/app/projects" className="text-sm font-bold text-[var(--accent)] hover:underline">
                 Manage
-              </Link>
+              </AppLink>
             </div>
             <ul className="grid gap-2 sm:grid-cols-2 lg:max-h-[38rem] lg:grid-cols-1 lg:overflow-y-auto">
               {websites.map((site) => {
@@ -318,14 +318,14 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
         <section>
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <h2 className="text-xl">Recent tests</h2>
-            <Link href="/app/history" className="text-sm font-bold text-[var(--accent)] hover:underline">
+            <AppLink href="/app/history" className="text-sm font-bold text-[var(--accent)] hover:underline">
               All tests
-            </Link>
+            </AppLink>
           </div>
           <ul className="grid gap-5 sm:grid-cols-3">
             {recentRuns.map((run) => (
               <li key={run.id}>
-                <Link
+                <AppLink
                   href={`/app/live/${run.id}`}
                   className="block overflow-hidden rounded-md border-2 border-t-[10px] border-[var(--rule)] hover:bg-[var(--surface-muted)]"
                   style={{ borderTopColor: TONE[run.status] ?? "var(--rule)" }}
@@ -344,7 +344,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                     </span>
                     <span className="block text-xs text-[var(--text-muted)]">{formatUtcDateTime(run.created_at)}</span>
                   </span>
-                </Link>
+                </AppLink>
               </li>
             ))}
           </ul>
@@ -357,9 +357,9 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
             <section>
               <div className="mb-3 flex items-baseline justify-between gap-3">
                 <h2 className="text-xl">{stats.uptimePct !== null ? `Monitoring, ${stats.uptimePct}% up` : "Monitoring"}</h2>
-                <Link href="/app/monitoring" className="text-sm font-bold text-[var(--accent)] hover:underline">
+                <AppLink href="/app/monitoring" className="text-sm font-bold text-[var(--accent)] hover:underline">
                   All monitors
-                </Link>
+                </AppLink>
               </div>
               <Panel className="divide-y divide-[var(--border)]">
                 {monitors.map((m) => (
@@ -375,9 +375,9 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
             <section>
               <div className="mb-3 flex items-baseline justify-between gap-3">
                 <h2 className="text-xl">Competitor changes</h2>
-                <Link href="/app/competitors" className="text-sm font-bold text-[var(--accent)] hover:underline">
+                <AppLink href="/app/competitors" className="text-sm font-bold text-[var(--accent)] hover:underline">
                   All competitors
-                </Link>
+                </AppLink>
               </div>
               <Panel className="divide-y divide-[var(--border)]">
                 {recentCompetitorChanges.map((ch) => (
@@ -401,9 +401,9 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
           </span>
         ))}
         {stats.totalRuns > 0 && monitors.length === 0 && (
-          <Link href="/app/monitoring" className="ml-auto text-[var(--highlight)] underline">
+          <AppLink href="/app/monitoring" className="ml-auto text-[var(--highlight)] underline">
             Set up monitoring
-          </Link>
+          </AppLink>
         )}
       </div>
     </div>

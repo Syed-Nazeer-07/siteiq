@@ -2,16 +2,12 @@ import crypto from "node:crypto";
 import { getDb } from "@/lib/db";
 import { runMonitoringCheck } from "@/lib/monitoring/checker";
 import { runSnapshotJob, runTestJob } from "./execute";
+import { runsInline } from "./mode";
 
 /** Leave headroom under the 300s function limit set by the routes that call this. */
 const BUDGET_MS = 285_000;
 const MIN_JOB_MS = 45_000;
 const MAX_MONITORS_PER_PASS = 5;
-
-/** A separate `npm run worker` process owns the queue when SITEIQ_EXECUTION=worker. */
-export function runsInline(): boolean {
-  return process.env.SITEIQ_EXECUTION !== "worker";
-}
 
 /** Runs queued tests, snapshots and due monitors inside the current process. */
 export async function drainQueue(): Promise<{ runs: number; snapshots: number; monitors: number }> {
