@@ -5,6 +5,9 @@ import Link from "next/link";
 import { enter } from "@/lib/enter";
 import { Eye, EyeOff } from "lucide-react";
 import { SiteIQLogo } from "@/components/siteiq-logo";
+import { EXAMPLE_RESULT } from "@/components/landing/example-result";
+import { Sheet } from "@/components/landing/quick-check";
+import { ThemeToggle } from "@/components/landing/theme-toggle";
 
 export type AuthMode = "login" | "signup" | "reset";
 
@@ -14,9 +17,9 @@ const OAUTH_ERRORS: Record<string, string> = {
 };
 
 const INPUT =
-  "h-12 w-full rounded-[3px] border-2 border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-base font-medium placeholder:font-normal placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)]";
+  "h-14 w-full rounded-[3px] border-[2.5px] border-[var(--text)] bg-[var(--surface)] px-4 text-lg font-medium placeholder:font-normal placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)]";
 const PRIMARY =
-  "lift h-12 w-full rounded-[3px] bg-[var(--accent)] font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:pointer-events-none disabled:opacity-60";
+  "lift h-16 w-full rounded-[3px] bg-[var(--accent)] text-lg font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:pointer-events-none disabled:opacity-60";
 const LINK = "font-bold text-[var(--accent)] underline-offset-4 hover:underline";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -214,18 +217,42 @@ export function AuthForm({
           : resetByEmailLink
             ? "Email me a reset link"
             : "Get a reset code";
+  const intro =
+    mode === "login"
+      ? "Your websites and test results are where you left them."
+      : mode === "signup"
+        ? "Full browser tests are free with an account."
+        : choosing
+          ? "Use at least 8 characters."
+          : "Enter the email you signed up with.";
+  const other: AuthMode = mode === "login" ? "signup" : "login";
   const working =
     mode === "login" ? "Signing in" : mode === "signup" ? "Creating your account" : choosing ? "Updating" : "Sending";
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-      <div className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
-        <Link href="/" aria-label="SiteIQ home" className="self-start py-1">
-          <SiteIQLogo size={28} />
-        </Link>
+    <div className="min-h-screen overflow-x-clip">
+      <header className="mx-auto w-full max-w-[86rem] px-5 sm:px-8">
+        <div className="flex h-20 items-center justify-between gap-3 border-b-2 border-[var(--text)]">
+          <Link href="/" aria-label="SiteIQ home">
+            <SiteIQLogo size={28} />
+          </Link>
+          <div className="flex items-center gap-2 sm:gap-5">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => switchMode(other)}
+              className="lift h-11 whitespace-nowrap rounded-[3px] border-2 border-[var(--text)] px-4 text-sm font-bold hover:border-[var(--accent)] hover:text-[var(--accent)] sm:px-6"
+            >
+              {other === "signup" ? "Create free account" : "Sign in"}
+            </button>
+          </div>
+        </div>
+      </header>
 
-        <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
-          <h1 className="display text-4xl leading-[1.05]">{heading}</h1>
+      <div className="mx-auto grid w-full max-w-[86rem] items-start gap-10 px-5 pb-20 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+        <main className="mx-auto w-full max-w-md lg:mx-0">
+          <h1 className={`display leading-[1.02] tracking-[-0.03em] ${mode === "login" ? "text-[clamp(2.5rem,4.6vw,4.25rem)]" : "text-[clamp(2.25rem,3.4vw,3rem)]"}`}>{heading}</h1>
+          <p className="mt-4 text-xl leading-snug">{intro}</p>
 
           <div aria-live="polite">
             {setupMessage && (
@@ -335,16 +362,11 @@ export function AuthForm({
             </p>
           </div>
         </main>
-      </div>
 
-      <aside className="sticky top-0 hidden h-screen flex-col justify-center gap-8 bg-[var(--band)] px-14 text-[var(--on-band)] lg:flex">
-        <p className="display max-w-xl text-[2.75rem] leading-[1.06]">Find the broken part before visitors do.</p>
-        <ul className="max-w-xl divide-y divide-white/20 text-lg">
-          <li className="py-4">Real browser tests with a screenshot for every step</li>
-          <li className="py-4">Scheduled checks and alerts when something changes</li>
-          <li className="py-4">Competitor tracking and reports you can send</li>
-        </ul>
-      </aside>
+        <div className="hidden min-w-0 border border-t-8 border-[var(--border)] border-t-[var(--accent)] bg-[var(--surface)] shadow-[var(--shadow-lift)] lg:block">
+          <Sheet result={EXAMPLE_RESULT} isExample />
+        </div>
+      </div>
     </div>
   );
 }
