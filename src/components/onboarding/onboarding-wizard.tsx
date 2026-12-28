@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { appFont } from "@/lib/app-font";
 import { enter } from "@/lib/enter";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { Button, Input } from "@/components/ui/primitives";
@@ -29,9 +30,10 @@ export function OnboardingWizard() {
   };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-5">
-      <SiteIQLogo />
-      <form onSubmit={submit} className="space-y-4">
+    <div className={`${appFont.variable} app-ui`}>
+      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-5">
+        <SiteIQLogo />
+        <form onSubmit={submit} className="space-y-4">
         <h1 className="text-2xl font-semibold">Name your workspace</h1>
         <p className="text-sm text-[var(--text-muted)]">Your websites and results are kept in it. A team or company name works.</p>
         <label className="block text-sm font-medium">
@@ -46,7 +48,8 @@ export function OnboardingWizard() {
         <Button type="submit" disabled={busy}>
           {busy ? "Creating" : "Continue"}
         </Button>
-      </form>
-    </main>
+        </form>
+      </main>
+    </div>
   );
 }

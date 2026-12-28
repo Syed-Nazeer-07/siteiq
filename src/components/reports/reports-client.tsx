@@ -1,7 +1,8 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
-import { Download, FileBarChart2, GitCompare, Plus } from "lucide-react";
+import { Download, GitCompare, Plus } from "lucide-react";
 import { TrendLineChart, type ChartPoint } from "@/components/charts/interactive-charts";
 import {
   Button,
@@ -93,39 +94,35 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl">Reports</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Summaries of your recent results that you can save as PDF or CSV.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {reports.length >= 2 && (
-            <Button
-              variant={compareMode ? "primary" : "secondary"}
-              onClick={() => setCompareMode((v) => !v)}
-            >
-              <GitCompare className="h-4 w-4" />
-              {compareMode ? "Single Report View" : "Compare Reports"}
-            </Button>
-          )}
-          <Button onClick={() => setModalOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Generate Report
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Reports"
+        description="Summaries of your results that you can save as PDF or CSV."
+        actions={
+          reports.length > 0 && (
+            <>
+              {reports.length >= 2 && (
+                <Button variant="secondary" onClick={() => setCompareMode((v) => !v)}>
+                  <GitCompare className="h-4 w-4" />
+                  {compareMode ? "Single report" : "Compare reports"}
+                </Button>
+              )}
+              <Button onClick={() => setModalOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Generate report
+              </Button>
+            </>
+          )
+        }
+      />
 
       {reports.length === 0 ? (
         <EmptyState
-          icon={<FileBarChart2 className="h-5 w-5" />}
           title="No reports generated yet"
           description="Compile test runs, findings, performance metrics, monitoring availability, and competitor updates into an exportable report."
           action={
             <Button onClick={() => setModalOpen(true)}>
               <Plus className="h-4 w-4" />
-              Generate First Report
+              Generate report
             </Button>
           }
         />
@@ -170,7 +167,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                     <th className="px-4 py-2.5">Delta</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border)] font-mono">
+                <tbody className="divide-y divide-[var(--border)]">
                   {[
                     [
                       "Average Health Score",
@@ -236,7 +233,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           <Panel className="divide-y divide-[var(--border)] lg:col-span-4">
-            <div className="px-4 py-3 text-xs font-semibold">Saved Reports ({reports.length})</div>
+            <div className="px-4 py-3 text-xs font-semibold">Saved ({reports.length})</div>
             {reports.map((r) => (
               <button
                 key={r.id}
@@ -250,7 +247,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <span className="truncate text-xs font-semibold">{r.title}</span>
                   <StatusBadge status={r.report_type} />
                 </div>
-                <div className="mt-1 font-mono text-xs text-[var(--text-subtle)]">
+                <div className="mt-1 text-xs text-[var(--text-subtle)]">
                   {formatUtcDateTime(r.created_at)}
                 </div>
               </button>
@@ -264,7 +261,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <div>
                     <StatusBadge status={selected.report_type} />
                     <h2 className="mt-2 text-lg font-semibold">{selected.title}</h2>
-                    <div className="mt-1 font-mono text-xs text-[var(--text-subtle)]">
+                    <div className="mt-1 text-xs text-[var(--text-subtle)]">
                       Generated {formatUtcDateTime(selected.created_at)} · AI Engine:{" "}
                       {payload.aiProvider}
                     </div>
@@ -272,14 +269,14 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                   <div className="flex gap-2">
                     <a
                       href={`/api/reports/${selected.id}/export?format=pdf`}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export PDF
                     </a>
                     <a
                       href={`/api/reports/${selected.id}/export?format=csv`}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium hover:bg-[var(--border)]"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Export CSV
@@ -289,7 +286,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
 
                 <div>
                   <div className="text-xs font-semibold r text-[var(--text-subtle)]">
-                    Executive Summary
+                    Summary
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-[var(--text)]">
                     {selected.ai_executive_summary}
@@ -297,29 +294,29 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-[4px] border border-[var(--border)] p-3">
+                  <div className="rounded-lg border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Avg Health</div>
-                    <div className="mt-1 font-mono text-lg font-semibold">
+                    <div className="mt-1 text-lg font-semibold">
                       {payload.overview.avgHealthScore ?? "—"}
                     </div>
                   </div>
-                  <div className="rounded-[4px] border border-[var(--border)] p-3">
+                  <div className="rounded-lg border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Pass Rate</div>
-                    <div className="mt-1 font-mono text-lg font-semibold">
+                    <div className="mt-1 text-lg font-semibold">
                       {payload.overview.passRatePct !== null
                         ? `${payload.overview.passRatePct}%`
                         : "—"}
                     </div>
                   </div>
-                  <div className="rounded-[4px] border border-[var(--border)] p-3">
+                  <div className="rounded-lg border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Findings</div>
-                    <div className="mt-1 font-mono text-lg font-semibold">
+                    <div className="mt-1 text-lg font-semibold">
                       {payload.overview.totalFindings}
                     </div>
                   </div>
-                  <div className="rounded-[4px] border border-[var(--border)] p-3">
+                  <div className="rounded-lg border border-[var(--border)] p-3">
                     <div className="text-xs text-[var(--text-muted)]">Uptime</div>
-                    <div className="mt-1 font-mono text-lg font-semibold">
+                    <div className="mt-1 text-lg font-semibold">
                       {payload.overview.uptimePct !== null ? `${payload.overview.uptimePct}%` : "—"}
                     </div>
                   </div>
@@ -338,7 +335,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                 {payload.recommendedActions.length > 0 && (
                   <div>
                     <div className="text-xs font-semibold r text-[var(--text-subtle)]">
-                      Recommended Next Actions
+                      What to do next
                     </div>
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[var(--text-muted)]">
                       {payload.recommendedActions.map((act, i) => (
@@ -351,16 +348,16 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
                 {payload.topFindings.length > 0 && (
                   <div>
                     <div className="text-xs font-semibold r text-[var(--text-subtle)]">
-                      Top Evidence Findings ({payload.topFindings.length})
+                      Findings ({payload.topFindings.length})
                     </div>
-                    <div className="mt-2 divide-y divide-[var(--border)] rounded-[4px] border border-[var(--border)]">
+                    <div className="mt-2 divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
                       {payload.topFindings.slice(0, 8).map((f) => (
                         <div key={f.id} className="px-3 py-2 text-xs">
                           <div className="flex items-center gap-2">
                             <StatusBadge status={f.severity} />
                             <span className="font-medium">{f.title}</span>
                           </div>
-                          <div className="mt-0.5 font-mono text-xs text-[var(--text-subtle)]">
+                          <div className="mt-0.5 text-xs text-[var(--text-subtle)]">
                             {f.pageUrl}
                           </div>
                         </div>
@@ -381,12 +378,12 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
       >
         <form onSubmit={generateReport} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Title</label>
+            <label className="mb-1 block text-sm font-medium">Title</label>
             <Input required value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              <label className="mb-1 block text-sm font-medium">
                 Report Type
               </label>
               <Select
@@ -400,7 +397,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              <label className="mb-1 block text-sm font-medium">
                 Lookback (days)
               </label>
               <Input

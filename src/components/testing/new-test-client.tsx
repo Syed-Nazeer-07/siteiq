@@ -146,7 +146,7 @@ export function NewTestClient({
       />
 
       {error && (
-        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -166,7 +166,7 @@ export function NewTestClient({
         <div className="max-w-3xl space-y-6">
           <Panel className="p-5 sm:p-6">
             {adding && (
-              <div className="mt-4 rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+              <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
                 <AddWebsiteForm
                   onAdded={(website) => {
                     setWebsites((list) => [...list, website]);
@@ -176,9 +176,9 @@ export function NewTestClient({
                 />
               </div>
             )}
-            <form onSubmit={handleStartRun} className="mt-4 space-y-4">
+            <form onSubmit={handleStartRun} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
+                <label className="mb-1.5 block text-sm font-medium">
                   Website
                 </label>
                 <Select
@@ -201,38 +201,38 @@ export function NewTestClient({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
+                <label className="mb-1.5 block text-sm font-medium">
                   What to test
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setMode("auto")}
-                    className={`rounded-[4px] border p-3 text-left transition-colors ${
+                    className={`rounded-lg border p-3 text-left transition-colors ${
                       mode === "auto"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <div className="text-xs font-semibold">Check everything</div>
-                    <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    <div className="text-sm font-semibold">Check everything</div>
+                    <div className="mt-1 text-sm text-[var(--text-muted)]">
                       Links, images, errors, phone and tablet layouts, and accessibility.
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => setMode("nl")}
-                    className={`rounded-[4px] border p-3 text-left transition-colors ${
+                    className={`rounded-lg border p-3 text-left transition-colors ${
                       mode === "nl"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
                       Follow my steps
                     </div>
-                    <div className="mt-1 text-xs text-[var(--text-muted)]">
+                    <div className="mt-1 text-sm text-[var(--text-muted)]">
                       Describe a journey in plain words and SiteIQ clicks through it.
                     </div>
                   </button>
@@ -241,7 +241,7 @@ export function NewTestClient({
 
               {mode === "nl" && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
+                  <label className="mb-1.5 block text-sm font-medium">
                     Steps, in plain words
                   </label>
                   <Textarea
@@ -275,7 +275,7 @@ export function NewTestClient({
             </form>
           </Panel>
 
-          <details className="border border-[var(--border)] p-5">
+          <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold">
               <ListChecks className="h-4 w-4 text-[var(--accent)]" />
               Save a set of tests to reuse
@@ -288,7 +288,7 @@ export function NewTestClient({
                 onChange={(e) => setSuiteName(e.target.value)}
                 placeholder="Name of this set, such as Sign up flow"
               />
-              <div className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
                 <Input
                   value={caseName}
                   onChange={(e) => setCaseName(e.target.value)}
@@ -363,11 +363,11 @@ export function NewTestClient({
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{suite.name}</span>
                     <StatusBadge status={suite.mode} />
-                    <span className="font-mono text-xs text-[var(--text-subtle)]">
+                    <span className=" text-xs text-[var(--text-subtle)]">
                       {suite.cases.length} tests
                     </span>
                   </div>
-                  <div className="mt-1 text-xs text-[var(--text-muted)]">
+                  <div className="mt-1 text-sm text-[var(--text-muted)]">
                     {suite.cases.map((c) => c.name).join(" -> ")}
                   </div>
                 </div>

@@ -1,8 +1,9 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
 import Link from "next/link";
-import { GitCompare, History } from "lucide-react";
+import { GitCompare } from "lucide-react";
 import { TrendLineChart, type ChartPoint } from "@/components/charts/interactive-charts";
 import { Button, EmptyState, Panel, Select, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDate, formatUtcDateTime, formatUtcTime } from "@/lib/format-date";
@@ -63,14 +64,11 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl">Runs</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Running and past tests. Open one to see its steps and findings.
-          </p>
-        </div>
-        <Select
+      <PageHeader
+        title="Past tests"
+        description="Open one to see its steps, screenshots and findings."
+        actions={
+          <Select
           value={statusFilter}
           onChange={(e) => void handleFilterChange(e.target.value)}
           className="w-44"
@@ -81,7 +79,8 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
         </Select>
-      </div>
+        }
+      />
 
       {(scorePoints.length >= 2 || loadPoints.length >= 2) && (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -136,7 +135,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
             <div className="mt-4 grid gap-4 border-t border-[var(--border)] pt-4 text-xs sm:grid-cols-3">
               <div>
                 <div className="text-[var(--text-muted)]">Health Score Delta</div>
-                <div className="mt-1 font-mono text-base font-semibold">
+                <div className="mt-1 text-base font-semibold">
                   {comparison.scoreDelta !== null
                     ? `${comparison.scoreDelta >= 0 ? "+" : ""}${comparison.scoreDelta}`
                     : "N/A"}
@@ -144,13 +143,13 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
               </div>
               <div>
                 <div className="text-[var(--text-muted)]">New issues</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[var(--danger)]">
+                <div className="mt-1 text-base font-semibold text-[var(--danger)]">
                   {comparison.newFindings.length}
                 </div>
               </div>
               <div>
                 <div className="text-[var(--text-muted)]">Resolved Issues</div>
-                <div className="mt-1 font-mono text-base font-semibold text-[var(--success)]">
+                <div className="mt-1 text-base font-semibold text-[var(--success)]">
                   {comparison.resolvedFindings.length}
                 </div>
               </div>
@@ -161,7 +160,6 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
 
       {runs.length === 0 ? (
         <EmptyState
-          icon={<History className="h-5 w-5" />}
           title="No runs yet"
           description="Start a test and it appears here."
         />
@@ -188,17 +186,17 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                       {run.regression_detected && <StatusBadge status="regression" />}
                     </div>
                   </td>
-                  <td className="break-all px-3 py-3 sm:px-4 font-mono">{run.target_url}</td>
-                  <td className="hidden px-3 py-3 sm:px-4 font-mono uppercase text-[var(--text-muted)] md:table-cell">
+                  <td className="break-all px-3 py-3 sm:px-4">{run.target_url}</td>
+                  <td className="hidden px-3 py-3 sm:px-4 text-[var(--text-muted)] md:table-cell">
                     {run.mode}
                   </td>
-                  <td className="px-3 py-3 sm:px-4 font-mono font-semibold">
+                  <td className="px-3 py-3 sm:px-4 font-semibold">
                     {run.health_score !== null ? `${run.health_score}/100` : "—"}
                   </td>
-                  <td className="hidden px-3 py-3 sm:px-4 font-mono text-[var(--text-muted)] md:table-cell">
+                  <td className="hidden px-3 py-3 sm:px-4 text-[var(--text-muted)] md:table-cell">
                     {run.metrics_json?.loadEventMs ? `${run.metrics_json.loadEventMs}ms` : "—"}
                   </td>
-                  <td className="hidden md:table-cell px-3 py-3 sm:px-4 font-mono text-xs text-[var(--text-subtle)]">
+                  <td className="hidden md:table-cell px-3 py-3 sm:px-4 text-xs text-[var(--text-subtle)]">
                     {formatUtcDateTime(run.created_at)}
                   </td>
                   <td className="px-3 py-3 sm:px-4 text-right">

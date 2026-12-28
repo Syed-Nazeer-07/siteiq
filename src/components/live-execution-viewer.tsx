@@ -58,19 +58,19 @@ function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isAct
                 </div>
                 <p className="break-words text-sm text-[var(--text-muted)]">{first.description}</p>
                 {first.ai_fix && (
-                  <p className="rounded-[4px] bg-[var(--bg-subtle)] px-3 py-2 text-sm">
+                  <p className="rounded-lg bg-[var(--bg-subtle)] px-3 py-2 text-sm">
                     <span className="font-semibold">How to fix: </span>
                     {first.ai_fix}
                   </p>
                 )}
                 <details className="text-sm text-[var(--text-subtle)]">
                   <summary>{pages.length === 1 ? "On 1 page" : `On ${pages.length} pages`}</summary>
-                  <ul className="mt-1 space-y-0.5 break-all font-mono text-xs">
+                  <ul className="mt-1 space-y-0.5 break-all text-xs">
                     {pages.map((page) => (
                       <li key={page}>{page}</li>
                     ))}
                   </ul>
-                  {first.selector && <p className="mt-1 break-all font-mono text-xs">Element: {first.selector}</p>}
+                  {first.selector && <p className="mt-1 break-all text-xs">Element: {first.selector}</p>}
                 </details>
               </li>
             );
@@ -239,14 +239,14 @@ export function LiveExecutionViewer({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="display text-3xl">Test run</h1>
+            <h1 className="text-2xl font-semibold">Test run</h1>
             <StatusBadge status={run.status} />
-            {run.health_score !== null && <span className="font-mono text-sm font-semibold">{run.health_score}/100</span>}
-            <span className="font-mono text-sm text-[var(--text-muted)]" title="Time since the run started">
+            {run.health_score !== null && <span className=" text-sm font-semibold">{run.health_score}/100</span>}
+            <span className=" text-sm text-[var(--text-muted)]" title="Time since the run started">
               {run.status === "queued" ? "Waiting to start" : clock}
             </span>
           </div>
-          <p className="mt-1 break-all font-mono text-xs text-[var(--text-muted)]">{run.target_url}</p>
+          <p className="mt-1 break-all text-xs text-[var(--text-muted)]">{run.target_url}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -271,9 +271,9 @@ export function LiveExecutionViewer({
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-[4px] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">{error}</p>}
       {isActive && connection !== "live" && (
-        <p role="status" className="rounded-[4px] bg-[var(--warning-soft)] px-4 py-3 text-sm">
+        <p role="status" className="rounded-lg bg-[var(--warning-soft)] px-4 py-3 text-sm">
           {connection === "reconnecting"
             ? "Reconnecting. The test keeps running while you wait."
             : "Live updates stopped. The test keeps running."}
@@ -285,7 +285,7 @@ export function LiveExecutionViewer({
         </p>
       )}
       {(run.status === "failed" || run.status === "blocked_by_captcha") && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
           {/* Runs saved before the launch fix hold the whole browser command line. */}
           <p className="min-w-0 break-words">
             {run.summary?.startsWith("browserType.launch")
@@ -392,7 +392,7 @@ export function LiveExecutionViewer({
                       choose(step.id);
                       stageArea.current?.scrollIntoView({ block: "start" });
                     }}
-                    className={`w-full overflow-hidden rounded-[4px] border bg-[var(--surface)] text-left ${
+                    className={`w-full overflow-hidden rounded-lg border bg-[var(--surface)] text-left ${
                       step.status === "failed" ? "border-[var(--danger)]" : "border-[var(--border)]"
                     }`}
                   >
@@ -416,7 +416,7 @@ export function LiveExecutionViewer({
                   .map(([label, value, unit]) => (
                     <div key={label}>
                       <dt className="text-xs text-[var(--text-subtle)]">{label}</dt>
-                      <dd className="font-mono text-sm font-semibold">{value}{unit}</dd>
+                      <dd className=" text-sm font-semibold">{value}{unit}</dd>
                     </div>
                   ))}
               </dl>

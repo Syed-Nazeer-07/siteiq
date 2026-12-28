@@ -70,14 +70,14 @@ export default function WorkspaceSettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="display text-3xl">Workspace</h1>
-        <p className="mt-1 text-xs text-[var(--text-muted)]">
+        <h1 className="text-2xl font-semibold">Workspace</h1>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
           Manage workspace profile, retention policies, members, monthly quotas, and audit logs.
         </p>
       </div>
 
       {savedMsg && (
-        <div className="rounded-[4px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
+        <div className="rounded-lg border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
           {savedMsg}
         </div>
       )}
@@ -114,25 +114,25 @@ export default function WorkspaceSettingsPage() {
             <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
               <div className="rounded border border-[var(--border)] p-3">
                 <div className="text-[var(--text-muted)]">Test Runs ({bundle.quota.period_key})</div>
-                <div className="mt-1 font-mono text-sm font-semibold">
+                <div className="mt-1 text-sm font-semibold">
                   {bundle.quota.runs_used} / {bundle.quota.runs_limit}
                 </div>
               </div>
               <div className="rounded border border-[var(--border)] p-3">
                 <div className="text-[var(--text-muted)]">Competitor Snapshots</div>
-                <div className="mt-1 font-mono text-sm font-semibold">
+                <div className="mt-1 text-sm font-semibold">
                   {bundle.quota.snapshots_used} / {bundle.quota.snapshots_limit}
                 </div>
               </div>
               <div className="rounded border border-[var(--border)] p-3">
                 <div className="text-[var(--text-muted)]">Reports Generated</div>
-                <div className="mt-1 font-mono text-sm font-semibold">
+                <div className="mt-1 text-sm font-semibold">
                   {bundle.quota.reports_used} / {bundle.quota.reports_limit}
                 </div>
               </div>
               <div className="rounded border border-[var(--border)] p-3">
                 <div className="text-[var(--text-muted)]">Monitor Limit</div>
-                <div className="mt-1 font-mono text-sm font-semibold">
+                <div className="mt-1 text-sm font-semibold">
                   {bundle.quota.monitors_limit} configs
                 </div>
               </div>
@@ -142,7 +142,7 @@ export default function WorkspaceSettingsPage() {
           {health && (
             <details className="mt-4 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-muted)]">
               <summary className="cursor-pointer font-bold">System status</summary>
-              <div className="mt-2 space-y-1.5 font-mono">
+              <div className="mt-2 space-y-1.5">
               <div>
                 Database: {health.databaseMode} · Storage: {health.storageMode} · Rate Limiter:{" "}
                 {health.rateLimiterBackend}
@@ -196,11 +196,11 @@ export default function WorkspaceSettingsPage() {
             <tbody className="divide-y divide-[var(--border)]">
               {(bundle?.auditLogs ?? []).map((log) => (
                 <tr key={log.id}>
-                  <td className="px-4 py-2 font-mono">{log.action}</td>
-                  <td className="px-4 py-2 font-mono text-[var(--text-muted)]">
+                  <td className="px-4 py-2">{log.action}</td>
+                  <td className="px-4 py-2 text-[var(--text-muted)]">
                     {log.resource_type} {log.resource_id ? `(${log.resource_id.slice(0, 8)})` : ""}
                   </td>
-                  <td className="px-4 py-2 font-mono text-xs text-[var(--text-subtle)]">
+                  <td className="px-4 py-2 text-xs text-[var(--text-subtle)]">
                     {formatUtcDateTime(log.created_at)}
                   </td>
                 </tr>

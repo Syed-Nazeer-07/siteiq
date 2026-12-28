@@ -1,12 +1,12 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FolderPlus, Globe, Play, Plus, Trash2 } from "lucide-react";
+import { Globe, Play, Plus, Trash2 } from "lucide-react";
 import {
   Button,
   Dialog,
-  EmptyState,
   Input,
   Panel,
   Select,
@@ -105,85 +105,79 @@ export function ProjectsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl">Websites</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            The websites you are allowed to test, grouped into projects.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setProjModal(true)}>
-            <FolderPlus className="h-4 w-4" />
-            New Project
-          </Button>
-          <Button
-            onClick={() => {
-              if (!siteProjectId && projects[0]) setSiteProjectId(projects[0].id);
-              setSiteModal(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Website
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Websites"
+        description="The websites you are allowed to test."
+        actions={
+          websites.length > 0 && (
+            <>
+              <Button variant="ghost" onClick={() => setProjModal(true)}>
+                New project
+              </Button>
+              <Button
+                onClick={() => {
+                  if (!siteProjectId && projects[0]) setSiteProjectId(projects[0].id);
+                  setSiteModal(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Add website
+              </Button>
+            </>
+          )
+        }
+      />
 
       {error && (
-        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
 
-      {projects.length === 0 ? (
-        <EmptyState
-          icon={<FolderPlus className="h-5 w-5" />}
-          title="Add your first website"
-          description="Enter its address and confirm you are allowed to test it. You can group websites into projects later."
-          action={
-            <Button onClick={() => setSiteModal(true)}>
-              <Plus className="h-4 w-4" />
-              Add Website
-            </Button>
-          }
-        />
+      {websites.length === 0 && projects.length < 2 ? (
+        <Panel className="max-w-2xl p-6">
+          <h2 className="mb-4 text-base font-semibold">Add your first website</h2>
+          <AddWebsiteForm onAdded={reload} />
+        </Panel>
       ) : (
         <div className="space-y-6">
           {projects.map((project) => {
             const projWebsites = websites.filter((w) => w.project_id === project.id);
             return (
               <Panel key={project.id}>
-                <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
-                  <div>
-                    <h2 className="text-sm font-semibold">{project.name}</h2>
-                    {project.description && (
-                      <p className="text-xs text-[var(--text-muted)]">{project.description}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {projects.length > 1 && (
+                {projects.length > 1 && (
+                  <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
+                    <div>
+                      <h2 className="text-sm font-semibold">{project.name}</h2>
+                      {project.description && (
+                        <p className="text-xs text-[var(--text-muted)]">{project.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {projects.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setSiteProjectId(project.id);
+                            setSiteModal(true);
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add here
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setSiteProjectId(project.id);
-                          setSiteModal(true);
-                        }}
+                        variant="ghost"
+                        onClick={() => deleteProject(project.id)}
+                        title="Delete project"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add here
+                        <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => deleteProject(project.id)}
-                      title="Delete project"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
-                    </Button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {projWebsites.length === 0 ? (
                   <div className="px-5 py-6 text-xs text-[var(--text-muted)]">
@@ -200,23 +194,19 @@ export function ProjectsClient({
                           <div className="flex items-center gap-2">
                             <Globe className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                             <span className="text-sm font-medium">{site.name}</span>
-                            {site.is_authorized ? (
-                              <StatusBadge status="authorized" />
-                            ) : (
-                              <StatusBadge status="read_only" />
-                            )}
+                            {!site.is_authorized && <StatusBadge status="read_only" />}
                             {site.hasCredentials && (
                               <button type="button" onClick={() => removeSignIn(site.id)} className="text-xs text-[var(--text-muted)] underline hover:text-[var(--danger)]">
                                 Remove test sign-in
                               </button>
                             )}
                           </div>
-                          <div className="mt-1 truncate font-mono text-xs text-[var(--text-muted)]">
+                          <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
                             {site.url}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Button size="sm" onClick={() => runQuickAudit(site.id)}>
+                          <Button size="sm" variant="secondary" onClick={() => runQuickAudit(site.id)}>
                             <Play className="h-3.5 w-3.5" />
                             Run test
                           </Button>

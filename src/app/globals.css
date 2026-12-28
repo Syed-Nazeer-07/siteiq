@@ -259,3 +259,39 @@ summary {
 @media (prefers-reduced-motion: reduce) {
   .click-ripple { animation: none; opacity: 0.6; }
 }
+
+/* Inside the app: a calmer face and neutral surfaces, with teal kept for actions. */
+.app-ui {
+  --bg: #f6f7f7;
+  --bg-subtle: #f2f4f4;
+  --surface: #ffffff;
+  --surface-muted: #edf0f0;
+  --border: #e3e7e7;
+  --border-strong: #cbd2d3;
+  --text: #121a1c;
+  --text-muted: #4f5b5d;
+  --text-subtle: #637072;
+  --accent-soft: #e6f2f1;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-app-face), "Segoe UI", system-ui, sans-serif;
+}
+
+.dark .app-ui {
+  --bg: #0e1213;
+  --bg-subtle: #141a1b;
+  --surface: #161c1e;
+  --surface-muted: #202829;
+  --border: #273032;
+  --border-strong: #3a4548;
+  --text: #eef2f2;
+  --text-muted: #b4bfc0;
+  --text-subtle: #93a0a2;
+  --accent-soft: #143433;
+}
+
+.app-ui h1,
+.app-ui h2 {
+  letter-spacing: -0.015em;
+}

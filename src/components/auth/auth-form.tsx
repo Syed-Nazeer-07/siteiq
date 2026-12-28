@@ -337,15 +337,13 @@ export function AuthForm({
         </main>
       </div>
 
-      <aside className="sticky top-0 hidden h-screen flex-col gap-8 overflow-hidden bg-[var(--band)] pl-14 pt-16 text-[var(--on-band)] lg:flex">
-        <p className="display max-w-xl pr-10 text-[2.75rem] leading-[1.06]">Find the broken part before visitors do.</p>
-        <ul className="space-y-2 pr-10 text-lg text-[var(--on-band-muted)]">
-          <li>Real browser tests with a screenshot for every step</li>
-          <li>Scheduled checks and alerts when something changes</li>
-          <li>Competitor tracking and reports you can send</li>
+      <aside className="sticky top-0 hidden h-screen flex-col justify-center gap-8 bg-[var(--band)] px-14 text-[var(--on-band)] lg:flex">
+        <p className="display max-w-xl text-[2.75rem] leading-[1.06]">Find the broken part before visitors do.</p>
+        <ul className="max-w-xl divide-y divide-white/20 text-lg">
+          <li className="py-4">Real browser tests with a screenshot for every step</li>
+          <li className="py-4">Scheduled checks and alerts when something changes</li>
+          <li className="py-4">Competitor tracking and reports you can send</li>
         </ul>
-        {/* Decorative: the same real page the landing replay uses. */}
-        <img src="/landing/desktop.webp" alt="" width={1440} height={900} className="min-h-0 w-full flex-1 rounded-tl-md border-l-4 border-t-4 border-white object-cover object-left-top" />
       </aside>
     </div>
   );

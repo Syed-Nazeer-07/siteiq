@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Bell, CheckCheck, Mail } from "lucide-react";
+import { CheckCheck, Mail } from "lucide-react";
 import { Button, EmptyState, Panel, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDateTime } from "@/lib/format-date";
 import type { NotificationRecord } from "@/lib/db/types";
@@ -40,8 +40,8 @@ export function NotificationsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="display text-3xl">Alerts</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+          <h1 className="text-2xl font-semibold">Alerts</h1>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
             Alerts from downtime incidents, SSL thresholds, test regressions, and competitor updates.
           </p>
         </div>
@@ -62,7 +62,6 @@ export function NotificationsClient({
 
       {notifications.length === 0 ? (
         <EmptyState
-          icon={<Bell className="h-5 w-5" />}
           title="Inbox is clear"
           description="Alerts appear here whenever monitors fail, regressions occur, or competitors update key pages."
         />
@@ -82,7 +81,7 @@ export function NotificationsClient({
                   {!n.is_read && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
                 </div>
                 <p className="text-xs text-[var(--text-muted)]">{n.message}</p>
-                <div className="font-mono text-xs text-[var(--text-subtle)]">
+                <div className=" text-xs text-[var(--text-subtle)]">
                   {formatUtcDateTime(n.created_at)}
                   {n.email_sent ? " · Email dispatched" : ""}
                 </div>
