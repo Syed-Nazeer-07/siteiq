@@ -22,6 +22,7 @@ import {
 import { RunDock } from "@/components/live/run-dock";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
+import { enter } from "@/lib/enter";
 import type { WorkspaceRecord, WorkspaceRole } from "@/lib/db/types";
 
 interface ShellProps {
@@ -93,8 +94,7 @@ export function AppShell({
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/auth");
-    router.refresh();
+    enter("/auth");
   };
 
   const isCurrent = (s: Section) =>

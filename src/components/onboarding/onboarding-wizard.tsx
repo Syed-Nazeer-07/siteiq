@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import { enter } from "@/lib/enter";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { Button, Input } from "@/components/ui/primitives";
 
 export function OnboardingWizard() {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +20,7 @@ export function OnboardingWizard() {
       body: JSON.stringify({ name }),
     }).catch(() => null);
     if (res?.ok) {
-      router.replace("/app");
+      enter("/app");
       return;
     }
     const data = (await res?.json().catch(() => null)) as { error?: string } | null;

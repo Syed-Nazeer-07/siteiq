@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { enter } from "@/lib/enter";
 import { Eye, EyeOff } from "lucide-react";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 
@@ -71,7 +71,6 @@ export function AuthForm({
   resetByEmailLink: boolean;
   setupMessage: string | null;
 }) {
-  const router = useRouter();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -136,7 +135,7 @@ export function AuthForm({
     try {
       if (mode === "login") {
         const data = await call("/api/auth/login", "POST", { email, password });
-        router.replace(data.workspaces?.length ? "/app" : "/onboarding");
+        enter(data.workspaces?.length ? "/app" : "/onboarding");
         return; // stay busy until the next screen appears
       }
       if (mode === "signup") {
@@ -146,7 +145,7 @@ export function AuthForm({
           password,
           workspaceName: workspaceName.trim() || undefined,
         });
-        router.replace(data.workspace ? "/app/testing" : "/onboarding");
+        enter(data.workspace ? "/app" : "/onboarding");
         return;
       }
       if (choosing) {
