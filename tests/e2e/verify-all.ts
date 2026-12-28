@@ -437,14 +437,21 @@ async function main() {
     console.log("PASS 8/15: Hard execution timeout enforcement verified");
 
     // 9. Worker Crash Recovery & Automatic Retry
-    const crashRunCreate = await apiJson<{ run: { id: string } }>("/api/runs", {
-      method: "POST",
-      token: tokenA,
-      workspaceId: wsA,
-      body: { websiteId, mode: "auto", maxRetries: 1 },
-    });
-    const crashRunId = crashRunCreate.data.run.id;
+    // Created straight in the database: asking the API for it would start a live execution,
+    // which would finish the run and overwrite the crashed state set up below.
     const directDb = new SqliteSiteIQDatabase(VERIFY_DB_PATH);
+    const crashSite = await directDb.getWebsite(wsA, websiteId);
+    assert.ok(crashSite, "Website for crash recovery check");
+    const crashRunId = (
+      await directDb.createTestRun({
+        workspace_id: wsA,
+        project_id: crashSite.project_id,
+        website_id: crashSite.id,
+        mode: "auto",
+        target_url: crashSite.url,
+        max_retries: 1,
+      })
+    ).id;
     await directDb.updateTestRun(crashRunId, {
       status: "running",
       worker_id: "dead-worker-001",
@@ -682,15 +689,15 @@ async function main() {
 
       await page.goto(BASE_URL, { waitUntil: "networkidle" });
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "landing-light.png") });
-      await page.getByLabel("Toggle theme").first().click();
+      await page.getByRole("button", { name: /theme/i }).first().click();
       await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, "landing-dark.png") });
-      await page.getByLabel("Toggle theme").first().click();
+      await page.getByRole("button", { name: /theme/i }).first().click();
       await page.waitForTimeout(150);
 
       await page.goto(`${BASE_URL}/auth`, { waitUntil: "networkidle" });
-      await page.getByPlaceholder("you@company.com").fill("alice@siteiq.test");
-      await page.getByPlaceholder("Enter password").fill("Password123!");
+      await page.getByLabel("Email", { exact: true }).fill("alice@siteiq.test");
+      await page.locator("input[type='password']").fill("Password123!");
       await page.locator("form").getByRole("button", { name: /Sign In/i }).click();
       await page.waitForURL("**/app**", { timeout: 15_000 });
       await page.waitForLoadState("networkidle");

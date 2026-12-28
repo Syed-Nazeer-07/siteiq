@@ -311,7 +311,9 @@ npx tsx tests/e2e/verify-cloud.ts
 
 ## Known Limitations & Required External Setup
 
-- **Vercel Deployment & Google Cloud OAuth Client Pending User Authorization**: Cloud Supabase PostgreSQL, Auth, Row-Level Security, Private Storage (`yueizoxkeifaibewtrjq`), and external free Ollama AI (`qwen2.5:3b`) are provisioned and verified end-to-end. Normal Vercel production frontend deployment requires running `npx vercel login` (or supplying `VERCEL_TOKEN`), and live Google Sign-In requires enabling the Google OAuth Client ID/Secret in Supabase Dashboard -> Authentication -> Providers -> Google.
+- **Sign-in settings live outside the repository**: Google sign-in needs the provider enabled in Supabase, and password reset emails need custom SMTP (see the setup sections above). Until then the Google button is hidden.
+- **Email addresses are not verified at sign-up.** Anyone can register an address they do not own; linking Google to such an account resets its password and signs out its other sessions.
+- **Not verified here**: the cloud suite (`tests/e2e/verify-cloud.ts`), real Google sign-in, real reset emails and an x64 machine.
 - **Transitional Local Worker Model**: Because free cloud PaaS tiers (`512 MB` RAM) cannot sustain headless Chromium reliably, 24/7 sub-minute queue execution uses the cloud-connected local worker (`npm run worker`), complemented by GitHub Actions scheduled queue drains every 30 minutes.
 - **Live run view is not video**: it shows one screenshot per step, sent over Server-Sent Events. The pointer marks where the browser clicked or typed; its movement between two positions is drawn by the app.
 - **Test-Only Loopback Opt-In**: Local fixture verification enables `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS=127.0.0.1` strictly inside test runner scripts; this variable must remain unset in production.

@@ -84,6 +84,12 @@ export async function POST(req: Request) {
   if (!website) {
     return NextResponse.json({ error: "Website not found in workspace" }, { status: 404 });
   }
+  if (body.suiteId) {
+    const suite = await db.getTestSuite(guard.workspaceId, body.suiteId);
+    if (suite?.website_id !== website.id) {
+      return NextResponse.json({ error: "Saved test set not found for this website" }, { status: 404 });
+    }
+  }
   if (quota.runs_used >= quota.runs_limit) {
     return NextResponse.json(
       { error: `Monthly test run quota (${quota.runs_limit}) exceeded for this workspace.` },

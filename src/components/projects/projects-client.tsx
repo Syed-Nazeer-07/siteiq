@@ -75,11 +75,26 @@ export function ProjectsClient({
   const createWebsite = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    let projectId = siteProjectId || projects[0]?.id;
+    if (!projectId) {
+      const created = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "My websites" }),
+      });
+      const body = (await created.json()) as { project?: { id: string }; error?: string };
+      if (!body.project) {
+        setError(body.error ?? "Failed to create website");
+        return;
+      }
+      projectId = body.project.id;
+      setSiteProjectId(projectId);
+    }
     const res = await fetch("/api/websites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        projectId: siteProjectId,
+        projectId,
         name: siteName,
         url: siteUrl,
         ownershipConfirmed,
@@ -146,7 +161,6 @@ export function ProjectsClient({
               if (!siteProjectId && projects[0]) setSiteProjectId(projects[0].id);
               setSiteModal(true);
             }}
-            disabled={projects.length === 0}
           >
             <Plus className="h-4 w-4" />
             Add Website
@@ -163,12 +177,12 @@ export function ProjectsClient({
       {projects.length === 0 ? (
         <EmptyState
           icon={<FolderPlus className="h-5 w-5" />}
-          title="Create your first project"
-          description="Projects group related websites, test suites, and quality reports inside your workspace."
+          title="Add your first website"
+          description="Enter its address and confirm you are allowed to test it. You can group websites into projects later."
           action={
-            <Button onClick={() => setProjModal(true)}>
+            <Button onClick={() => setSiteModal(true)}>
               <Plus className="h-4 w-4" />
-              Create Project
+              Add Website
             </Button>
           }
         />
@@ -308,20 +322,22 @@ export function ProjectsClient({
         description="Only public websites can be added. Form and sign-in tests need you to confirm you own the site."
       >
         <form onSubmit={createWebsite} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Project</label>
-            <Select
-              value={siteProjectId}
-              onChange={(e) => setSiteProjectId(e.target.value)}
-              required
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+          {projects.length > 1 && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Project</label>
+              <Select
+                value={siteProjectId}
+                onChange={(e) => setSiteProjectId(e.target.value)}
+                required
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
               Website Name

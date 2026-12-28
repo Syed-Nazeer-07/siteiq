@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useState } from "react";
 import { Activity, Play, Plus, Trash2 } from "lucide-react";
 import { LatencyBarChart, type ChartPoint } from "@/components/charts/interactive-charts";
@@ -162,7 +163,18 @@ export function MonitoringClient({
         <EmptyState
           icon={<Activity className="h-5 w-5" />}
           title="No monitors configured"
-          description="Create a scheduled monitor for an existing website or competitor."
+          description={
+            websites.length === 0 && competitors.length === 0
+              ? "A monitor needs something to watch. Add a website first."
+              : "Create a scheduled monitor for an existing website or competitor."
+          }
+          action={
+            websites.length === 0 && competitors.length === 0 ? (
+              <Link href="/app/projects" className="font-bold text-[var(--accent)] underline">
+                Add a website
+              </Link>
+            ) : undefined
+          }
         />
       ) : (
         <Panel>
