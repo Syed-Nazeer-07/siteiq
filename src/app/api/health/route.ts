@@ -1,3 +1,4 @@
+import { isGoogleSignInEnabled } from "@/lib/auth/providers";
 import { NextResponse } from "next/server";
 import { getActiveAiProvider } from "@/lib/ai";
 import { getDb, isSupabaseConfigured } from "@/lib/db";
@@ -37,7 +38,7 @@ export async function GET() {
     aiProvider: getActiveAiProvider(),
     browserProvider: process.env.SITEIQ_BROWSER_PROVIDER ?? "playwright",
     emailConfigured: isEmailConfigured(),
-    googleOAuthEnabled: isSupabaseConfigured(),
+    googleOAuthEnabled: await isGoogleSignInEnabled(),
     secureSecretsConfigured: secretsPresent,
     productionHardened: secConfig.ok,
     execution: runsInline() ? "inline" : "worker",

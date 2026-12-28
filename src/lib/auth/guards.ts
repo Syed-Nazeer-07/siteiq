@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb, type WorkspaceMemberRecord, type WorkspaceRole } from "@/lib/db";
+import type { WorkspaceRole } from "@/lib/db";
 import { getAuthContext, type AuthenticatedContext } from "./session";
 
 const ROLE_WEIGHT: Record<WorkspaceRole, number> = {
@@ -21,7 +21,7 @@ export async function requireApiAuth(
       ok: true;
       auth: AuthenticatedContext;
       workspaceId: string;
-      membership: WorkspaceMemberRecord;
+      role: WorkspaceRole;
     }
   | { ok: false; response: NextResponse }
 > {
@@ -48,8 +48,9 @@ export async function requireApiAuth(
     };
   }
 
-  const membership = await getDb().getWorkspaceMembership(targetWorkspaceId, auth.user.id);
-  if (!membership) {
+  // `workspaces` is read from the membership table, so it is the list of what this user may touch.
+  const role = auth.workspaces.find((w) => w.id === targetWorkspaceId)?.role;
+  if (!role) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -60,7 +61,7 @@ export async function requireApiAuth(
   }
 
   const minRole = options?.minRole ?? "viewer";
-  if (!hasMinRole(membership.role, minRole)) {
+  if (!hasMinRole(role, minRole)) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -70,5 +71,5 @@ export async function requireApiAuth(
     };
   }
 
-  return { ok: true, auth, workspaceId: targetWorkspaceId, membership };
+  return { ok: true, auth, workspaceId: targetWorkspaceId, role };
 }

@@ -10,18 +10,16 @@ import {
   FileBarChart2,
   FolderKanban,
   GitCompare,
-  History,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
   Play,
-  Radio,
   Settings,
   Sun,
-  UserCog,
   X,
 } from "lucide-react";
+import { RunDock } from "@/components/live/run-dock";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
 import type { WorkspaceRecord, WorkspaceRole } from "@/lib/db/types";
@@ -33,40 +31,44 @@ interface ShellProps {
   children: React.ReactNode;
 }
 
-const NAV_GROUPS = [
+interface Section {
+  href: string;
+  label: string;
+  icon: typeof Bell;
+  /** Paths that belong to this section besides `href` itself. */
+  also?: string[];
+  tabs?: Array<{ href: string; label: string }>;
+}
+
+const SECTIONS: Section[] = [
+  { href: "/app", label: "Overview", icon: LayoutDashboard },
+  { href: "/app/projects", label: "Websites", icon: FolderKanban },
   {
-    title: null,
-    links: [{ href: "/app", label: "Home", icon: LayoutDashboard, exact: true }],
-  },
-  {
-    title: "Testing",
-    links: [
-      { href: "/app/testing", label: "Run a test", icon: Play },
-      { href: "/app/live", label: "Watch a run", icon: Radio },
-      { href: "/app/history", label: "Past runs", icon: History },
-      { href: "/app/reports", label: "Reports", icon: FileBarChart2 },
+    href: "/app/testing",
+    label: "Testing",
+    icon: Play,
+    also: ["/app/history", "/app/live"],
+    tabs: [
+      { href: "/app/testing", label: "New test" },
+      { href: "/app/history", label: "Runs" },
     ],
   },
+  { href: "/app/monitoring", label: "Monitoring", icon: Activity },
+  { href: "/app/competitors", label: "Competitors", icon: GitCompare },
+  { href: "/app/reports", label: "Reports", icon: FileBarChart2 },
   {
-    title: "Watching",
-    links: [
-      { href: "/app/monitoring", label: "Monitors", icon: Activity },
-      { href: "/app/competitors", label: "Competitors", icon: GitCompare },
-      { href: "/app/notifications", label: "Alerts", icon: Bell },
+    href: "/app/settings/workspace",
+    label: "Settings",
+    icon: Settings,
+    also: ["/app/settings"],
+    tabs: [
+      { href: "/app/settings/workspace", label: "Workspace" },
+      { href: "/app/settings/account", label: "Your account" },
     ],
   },
-  {
-    title: "Setup",
-    links: [
-      { href: "/app/projects", label: "Websites", icon: FolderKanban },
-      { href: "/app/settings/workspace", label: "Workspace", icon: Settings },
-      { href: "/app/settings/account", label: "Your account", icon: UserCog },
-    ],
-  },
-] as Array<{
-  title: string | null;
-  links: Array<{ href: string; label: string; icon: typeof Bell; exact?: boolean }>;
-}>;
+];
+
+const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
 export function AppShell({
   user,
@@ -78,7 +80,6 @@ export function AppShell({
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
   const [wsOpen, setWsOpen] = useState(false);
   const handleSwitchWorkspace = async (workspaceId: string) => {
     setWsOpen(false);
@@ -96,10 +97,9 @@ export function AppShell({
     router.refresh();
   };
 
-  const isActiveLink = (href: string, exact?: boolean) => {
-    if (exact) return pathname === href;
-    return pathname === href || pathname.startsWith(href + "/");
-  };
+  const isCurrent = (s: Section) =>
+    s.href === "/app" ? pathname === "/app" : [s.href, ...(s.also ?? [])].some((h) => under(pathname, h));
+  const section = SECTIONS.find(isCurrent);
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-[var(--surface)] px-3 py-4">
@@ -123,7 +123,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setWsOpen((v) => !v)}
-            className="flex w-full items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-muted)]"
+            className="flex w-full items-center justify-between rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-muted)]"
           >
             <div className="min-w-0">
               <div className="truncate font-medium text-[var(--text)]">
@@ -136,7 +136,7 @@ export function AppShell({
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
           </button>
           {wsOpen && (
-            <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
+            <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
               {workspaces.map((w) => (
                 <button
                   key={w.id}
@@ -163,75 +163,43 @@ export function AppShell({
           )}
         </div>
 
-        <nav className="space-y-4" aria-label="Workspace sections">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.title ?? "home"} className="space-y-0.5">
-              {group.title && (
-                <p className="px-2.5 pb-1 text-xs font-bold text-[var(--text-subtle)]">{group.title}</p>
-              )}
-              {group.links.map((item) => {
-                const active = isActiveLink(item.href, item.exact);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium ${
-                      active
-                        ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]"
-                        : "text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
-                    }`}
-                  >
-                    <item.icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+        <nav className="space-y-1" aria-label="Main">
+          {SECTIONS.map((item) => {
+            const active = item === section;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-[3px] px-3 py-2.5 text-sm ${
+                  active
+                    ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]"
+                    : "font-medium text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                <item.icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
       </div>
 
-      {/* Account Profile Menu + Logout near user profile */}
-      <div className="relative border-t border-[var(--border)] pt-3">
+      <div className="flex items-center gap-2 border-t border-[var(--border)] pt-3">
+        <div className="min-w-0 flex-1 px-1">
+          <div className="truncate text-sm font-semibold">{user.name}</div>
+          <div className="truncate text-xs text-[var(--text-subtle)]">{user.email}</div>
+        </div>
         <button
           type="button"
-          onClick={() => setAccountOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-2 text-left hover:bg-[var(--surface-muted)]"
+          onClick={handleLogout}
+          className="rounded-[3px] p-2 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--danger)]"
+          aria-label="Sign out"
+          title="Sign out"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-xs font-semibold">
-              {user.name.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-medium text-[var(--text)]">{user.name}</div>
-              <div className="truncate text-xs text-[var(--text-subtle)]">{user.email}</div>
-            </div>
-          </div>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <LogOut className="h-4 w-4" />
         </button>
-
-        {accountOpen && (
-          <div className="absolute bottom-full left-0 right-0 z-30 mb-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
-            <Link
-              href="/app/settings/account"
-              onClick={() => setAccountOpen(false)}
-              className="flex items-center gap-2 rounded px-2.5 py-1.5 text-xs text-[var(--text)] hover:bg-[var(--surface-muted)]"
-            >
-              <UserCog className="h-3.5 w-3.5" />
-              Account Settings
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-xs text-[var(--danger)] hover:bg-[var(--danger-soft)]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -257,37 +225,68 @@ export function AppShell({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 backdrop-blur-sm sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="rounded-xl border border-[var(--border)] p-1.5 text-[var(--text-muted)] lg:hidden"
-              aria-label="Open menu"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <span className="text-sm font-semibold text-[var(--text-muted)]">
-              {activeWorkspace.name}
-            </span>
-          </div>
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-[var(--border)] bg-[var(--bg)] px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="rounded-[3px] border border-[var(--border)] p-2 text-[var(--text-muted)] lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          {section?.tabs ? (
+            <nav className="flex h-full min-w-0 gap-1" aria-label={section.label}>
+              {section.tabs.map((tab) => {
+                const active = under(pathname, tab.href);
+                return (
+                  <Link
+                    key={tab.href}
+                    href={tab.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center whitespace-nowrap border-b-[3px] px-3 pt-[3px] text-sm font-bold ${
+                      active
+                        ? "border-[var(--accent)] text-[var(--text)]"
+                        : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    {tab.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : (
+            <span className="truncate text-sm font-bold">{section?.label ?? "Alerts"}</span>
+          )}
 
-          <div className="flex items-center gap-2.5">
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/app/notifications"
+              className={`flex h-9 w-9 items-center justify-center rounded-[3px] border hover:bg-[var(--surface-muted)] ${
+                under(pathname, "/app/notifications")
+                  ? "border-[var(--accent)] text-[var(--accent)]"
+                  : "border-[var(--border)] text-[var(--text-muted)]"
+              }`}
+              aria-label="Alerts"
+              title="Alerts"
+            >
+              <Bell className="h-4 w-4" />
+            </Link>
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+              className="flex h-9 w-9 items-center justify-center rounded-[3px] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
               aria-label="Toggle theme"
+              title="Toggle theme"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1640px] flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
+
+      <RunDock key={activeWorkspace.id} />
     </div>
   );
 }

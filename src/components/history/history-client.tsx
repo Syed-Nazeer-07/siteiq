@@ -65,9 +65,9 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Test History</h1>
+          <h1 className="display text-3xl">Runs</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Browse historical runs, inspect performance trends, and compare sessions for regressions.
+            Running and past tests. Open one to see its steps and findings.
           </p>
         </div>
         <Select
@@ -101,7 +101,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <GitCompare className="h-4 w-4 text-[var(--accent)]" />
-              Compare Two Sessions
+              Compare two runs
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Select
@@ -127,7 +127,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                 ))}
               </Select>
               <Button size="sm" onClick={compareRuns}>
-                Compare Runs
+                Compare
               </Button>
             </div>
           </div>
@@ -143,7 +143,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                 </div>
               </div>
               <div>
-                <div className="text-[var(--text-muted)]">New Regressions</div>
+                <div className="text-[var(--text-muted)]">New issues</div>
                 <div className="mt-1 font-mono text-base font-semibold text-[var(--danger)]">
                   {comparison.newFindings.length}
                 </div>
@@ -162,51 +162,51 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
       {runs.length === 0 ? (
         <EmptyState
           icon={<History className="h-5 w-5" />}
-          title="No test history recorded"
-          description="Executed test runs and regression histories will appear here."
+          title="No runs yet"
+          description="Start a test and it appears here."
         />
       ) : (
         <Panel className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
               <tr>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Target URL</th>
-                <th className="px-4 py-3">Mode</th>
-                <th className="px-4 py-3">Health</th>
-                <th className="px-4 py-3">Load</th>
-                <th className="px-4 py-3">Created</th>
-                <th className="px-4 py-3 text-right">Inspect</th>
+                <th className="px-3 py-3 sm:px-4">Status</th>
+                <th className="px-3 py-3 sm:px-4">Target URL</th>
+                <th className="hidden px-3 py-3 sm:px-4 md:table-cell">Mode</th>
+                <th className="px-3 py-3 sm:px-4">Health</th>
+                <th className="hidden px-3 py-3 sm:px-4 md:table-cell">Load</th>
+                <th className="hidden px-3 py-3 sm:px-4 md:table-cell">Created</th>
+                <th className="px-3 py-3 sm:px-4 text-right"><span className="sr-only">Open</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {runs.map((run) => (
                 <tr key={run.id} className="hover:bg-[var(--bg-subtle)]">
-                  <td className="px-4 py-3">
+                  <td className="px-3 py-3 sm:px-4">
                     <div className="flex items-center gap-1.5">
                       <StatusBadge status={run.status} />
                       {run.regression_detected && <StatusBadge status="regression" />}
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-mono">{run.target_url}</td>
-                  <td className="px-4 py-3 font-mono uppercase text-[var(--text-muted)]">
+                  <td className="break-all px-3 py-3 sm:px-4 font-mono">{run.target_url}</td>
+                  <td className="hidden px-3 py-3 sm:px-4 font-mono uppercase text-[var(--text-muted)] md:table-cell">
                     {run.mode}
                   </td>
-                  <td className="px-4 py-3 font-mono font-semibold">
+                  <td className="px-3 py-3 sm:px-4 font-mono font-semibold">
                     {run.health_score !== null ? `${run.health_score}/100` : "—"}
                   </td>
-                  <td className="px-4 py-3 font-mono text-[var(--text-muted)]">
+                  <td className="hidden px-3 py-3 sm:px-4 font-mono text-[var(--text-muted)] md:table-cell">
                     {run.metrics_json?.loadEventMs ? `${run.metrics_json.loadEventMs}ms` : "—"}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-[var(--text-subtle)]">
+                  <td className="hidden md:table-cell px-3 py-3 sm:px-4 font-mono text-xs text-[var(--text-subtle)]">
                     {formatUtcDateTime(run.created_at)}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-3 py-3 sm:px-4 text-right">
                     <Link
                       href={`/app/live/${run.id}`}
                       className="font-medium text-[var(--accent)] hover:underline"
                     >
-                      View Run
+                      Open
                     </Link>
                   </td>
                 </tr>

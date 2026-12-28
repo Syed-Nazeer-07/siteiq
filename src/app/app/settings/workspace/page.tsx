@@ -70,14 +70,14 @@ export default function WorkspaceSettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Workspace Settings</h1>
+        <h1 className="display text-3xl">Workspace</h1>
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           Manage workspace profile, retention policies, members, monthly quotas, and audit logs.
         </p>
       </div>
 
       {savedMsg && (
-        <div className="rounded-xl border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
+        <div className="rounded-[4px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-4 py-2 text-xs text-[var(--success)]">
           {savedMsg}
         </div>
       )}
@@ -140,20 +140,23 @@ export default function WorkspaceSettingsPage() {
           )}
 
           {health && (
-            <div className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3 font-mono text-xs text-[var(--text-muted)]">
+            <details className="mt-4 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-muted)]">
+              <summary className="cursor-pointer font-bold">System status</summary>
+              <div className="mt-2 space-y-1.5 font-mono">
               <div>
                 Database: {health.databaseMode} · Storage: {health.storageMode} · Rate Limiter:{" "}
                 {health.rateLimiterBackend}
               </div>
               <div>
                 Auth: {health.authMode} · Google OAuth:{" "}
-                {health.googleOAuthEnabled ? "Enabled" : "Requires Supabase"} · Secrets:{" "}
+                {health.googleOAuthEnabled ? "Enabled" : "Not switched on"} · Secrets:{" "}
                 {health.secureSecretsConfigured ? "Production Hardened" : "Local Dev"}
               </div>
               <div>
                 AI Engine: {health.aiProvider} · Browser: {health.browserProvider}
               </div>
-            </div>
+              </div>
+            </details>
           )}
         </Panel>
       </div>

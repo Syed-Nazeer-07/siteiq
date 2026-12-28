@@ -41,6 +41,10 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
+  if (body.projectId && !(await db.getProject(guard.workspaceId, body.projectId))) {
+    return NextResponse.json({ error: "Project not found in workspace" }, { status: 404 });
+  }
+
   const competitor = await db.createCompetitor({
     workspace_id: guard.workspaceId,
     project_id: body.projectId ?? null,

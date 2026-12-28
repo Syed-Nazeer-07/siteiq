@@ -60,7 +60,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
     }));
 
   const steps = [
-    { done: stats.websitesCount > 0, label: "Add a website", href: "/app/testing" },
+    { done: stats.websitesCount > 0, label: "Add a website", href: "/app/projects" },
     { done: stats.totalRuns > 0, label: "Run your first test", href: "/app/testing" },
     { done: stats.monitorsCount > 0, label: "Set up a monitor", href: "/app/monitoring" },
   ];
@@ -69,15 +69,15 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Home"
+        title="Overview"
         description="How your websites are doing, based on the tests and monitors you have run."
         actions={
           <Link
             href="/app/testing"
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+            className="inline-flex h-10 items-center gap-2 rounded-[4px] bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
           >
             <Play className="h-4 w-4" />
-            Run a test
+            New test
           </Link>
         }
       />
@@ -90,7 +90,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               <li key={step.label}>
                 <Link
                   href={step.href}
-                  className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-sm font-semibold hover:border-[var(--accent)] ${
+                  className={`flex items-center gap-3 rounded-[4px] border px-3 py-3 text-sm font-semibold hover:border-[var(--accent)] ${
                     step === nextStep ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)]"
                   }`}
                 >
@@ -106,7 +106,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
       )}
 
       {/* Key Metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Panel className="p-4">
           <div className="text-xs text-[var(--text-muted)]">Average health score</div>
           <div className="mt-2 flex items-baseline gap-1.5">
@@ -141,12 +141,13 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
         </Panel>
 
         <Panel className="p-4">
-          <div className="text-xs text-[var(--text-muted)]">Websites watched</div>
+          <div className="text-xs text-[var(--text-muted)]">Sites tracked</div>
           <div className="mt-2 text-2xl font-semibold tabular-nums">
             {stats.websitesCount + stats.competitorsCount}
           </div>
           <div className="mt-1 text-xs text-[var(--text-subtle)]">
-            {stats.websitesCount} websites · {stats.competitorsCount} competitors
+            {stats.websitesCount} {stats.websitesCount === 1 ? "website" : "websites"}, {stats.competitorsCount}{" "}
+            {stats.competitorsCount === 1 ? "competitor" : "competitors"}
           </div>
         </Panel>
       </div>
@@ -171,7 +172,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
       )}
 
       {/* Main Content Grid */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         <Panel className="min-w-0 lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <h2 className="text-sm font-semibold">Recent test runs</h2>
@@ -179,7 +180,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               href="/app/history"
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
             >
-              View History <ArrowRight className="h-3 w-3" />
+              All runs <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
           {data.recentRuns.length === 0 ? (
@@ -191,9 +192,9 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 action={
                   <Link
                     href="/app/testing"
-                    className="inline-flex h-10 items-center rounded-xl bg-[var(--accent)] px-3 text-xs font-medium text-[var(--on-accent)]"
+                    className="inline-flex h-10 items-center rounded-[4px] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--on-accent)]"
                   >
-                    Run First Test
+                    New test
                   </Link>
                 }
               />
@@ -280,7 +281,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               href="/app/competitors"
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
             >
-              Inspect <ArrowRight className="h-3 w-3" />
+              All competitors <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
           {data.recentCompetitorChanges.length === 0 ? (
@@ -316,7 +317,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
               href="/app/monitoring"
               className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
             >
-              Configure <ArrowRight className="h-3 w-3" />
+              All monitors <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
           {data.monitors.length === 0 ? (

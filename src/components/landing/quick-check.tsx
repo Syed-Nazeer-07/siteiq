@@ -1,245 +1,274 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import type { CheckItem, QuickCheckResult } from "@/lib/quick-check";
-import { InspectDemo } from "./inspect-demo";
-
-const STATUS = {
-  fail: { icon: XCircle, label: "Problem", color: "text-[var(--danger)]", soft: "bg-[var(--danger-soft)]" },
-  warn: { icon: AlertTriangle, label: "Could be better", color: "text-[var(--warning)]", soft: "bg-[var(--warning-soft)]" },
-  pass: { icon: CheckCircle2, label: "Fine", color: "text-[var(--success)]", soft: "bg-[var(--success-soft)]" },
-} as const;
+import { EXAMPLE_RESULT } from "./example-result";
 
 const ORDER: Record<CheckItem["status"], number> = { fail: 0, warn: 1, pass: 2 };
 const EXAMPLES = ["example.com", "wikipedia.org", "github.com"];
-const PHASES = [
-  "Loading the page",
-  "Reading headings and descriptions",
-  "Looking at security headers",
-  "Opening your links",
-];
-const RING = 2 * Math.PI * 52;
+const LABEL = { fail: "Problem", warn: "Could be better", pass: "Passed" } as const;
+/** Shape as well as colour, so status never depends on colour alone. */
+const MARK = {
+  fail: "h-3 w-3 rounded-full bg-[var(--danger)]",
+  warn: "h-2.5 w-2.5 rotate-45 bg-[#e3940a]",
+  pass: "h-3 w-3 bg-[var(--text)]",
+} as const;
 
-/** Counts up to the score so the result feels like it was just measured. */
+const count = (items: CheckItem[], status: CheckItem["status"]) => items.filter((i) => i.status === status).length;
+
+function summary(items: CheckItem[]): string {
+  const parts = [`${count(items, "pass")} checks passed`];
+  const fail = count(items, "fail");
+  const warn = count(items, "warn");
+  if (fail) parts.push(`${fail} ${fail === 1 ? "problem" : "problems"}`);
+  if (warn) parts.push(`${warn} could be better`);
+  return parts.length === 3 ? `${parts[0]}, ${parts[1]} and ${parts[2]}.` : `${parts.join(" and ")}.`;
+}
+
+/** Counts up to a new score when a result arrives. */
 function useCountUp(target: number) {
-  const [value, setValue] = useState(0);
+  const [value, setValue] = useState(target);
+  const first = useRef(true);
   useEffect(() => {
-    let step = 0;
-    const timer = setInterval(() => {
-      step += 1;
-      setValue(Math.round(target * (1 - Math.pow(1 - step / 30, 3))));
-      if (step >= 30) clearInterval(timer);
-    }, 30);
-    return () => clearInterval(timer);
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setValue(target);
+      return;
+    }
+    const started = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const t = Math.min(1, (now - started) / 700);
+      setValue(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [target]);
   return value;
 }
 
-function ScoreCard({ result }: { result: QuickCheckResult }) {
-  const shown = useCountUp(result.score);
-  const tone = result.score >= 85 ? "var(--success)" : result.score >= 60 ? "var(--warning)" : "var(--danger)";
+/** Real elapsed time, because the check has no honest percentage to show. */
+function Waiting({ host }: { host: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds((Date.now() - started) / 1000), 100);
+    return () => clearInterval(timer);
+  }, []);
   return (
-    <div className="enter rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center shadow-[var(--shadow-lift)]">
-      <div className="relative mx-auto h-44 w-44">
-        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden="true">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="var(--surface-muted)" strokeWidth="10" />
-          <circle
-            cx="60"
-            cy="60"
-            r="52"
-            fill="none"
-            stroke={tone}
-            strokeWidth="10"
-            strokeLinecap="round"
-            strokeDasharray={RING}
-            className="score-ring"
-            style={{ strokeDashoffset: RING * (1 - result.score / 100), ["--ring" as string]: RING }}
-          />
-        </svg>
-        <p className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-5xl font-extrabold tabular-nums">{shown}</span>
-          <span className="text-xs text-[var(--text-subtle)]">out of 100</span>
-        </p>
+    <div className="flex min-h-[26rem] flex-col justify-center px-6 py-10 sm:px-8" role="status">
+      <p className="display text-6xl tabular-nums text-[var(--accent)]">{seconds.toFixed(1)}s</p>
+      <p className="mt-3 break-all text-lg font-bold">Checking {host}</p>
+      <p className="mt-1 text-[var(--text-muted)]">Reading the page, its headers and up to 12 of its links.</p>
+      <div className="mt-8 h-1.5 overflow-hidden bg-[var(--surface-muted)]" aria-hidden="true">
+        <div className="scan h-full w-1/3 bg-[var(--accent)]" />
       </div>
-      <h2 className="mt-4 break-all text-lg font-bold">{result.url}</h2>
-      <p className="mt-3 flex justify-center gap-2 text-sm font-semibold">
-        {(["fail", "warn", "pass"] as const).map((status) => (
-          <span key={status} className={`rounded-full px-3 py-1 ${STATUS[status].soft} ${STATUS[status].color}`}>
-            {result.items.filter((i) => i.status === status).length}{" "}
-            {status === "fail" && result.items.filter((i) => i.status === "fail").length !== 1
-              ? "problems"
-              : STATUS[status].label.toLowerCase()}
-          </span>
-        ))}
-      </p>
     </div>
   );
 }
 
-export function QuickCheck({
-  isAuthenticated,
-  intro,
-}: {
-  isAuthenticated: boolean;
-  intro: React.ReactNode;
-}) {
+function Sheet({ result, isExample }: { result: QuickCheckResult; isExample: boolean }) {
+  const shown = useCountUp(result.score);
+  const host = result.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-x-7 gap-y-3 border-b border-[var(--border)] px-6 py-6 sm:px-8">
+        <p className="display text-8xl leading-[0.85] tabular-nums text-[var(--accent)] sm:text-9xl">
+          {shown}
+          <span className="sr-only"> out of 100</span>
+        </p>
+        <div className="min-w-0 flex-1 basis-48">
+          {isExample && <p className="text-sm text-[var(--text-subtle)]">Example result, out of 100</p>}
+          <h2 className="break-all text-xl font-extrabold sm:text-2xl">{host}</h2>
+          <p className="text-[var(--text-muted)]">{summary(result.items)}</p>
+          <p className="text-[var(--text-muted)]">First response in {result.ms} ms.</p>
+        </div>
+      </div>
+      <ul key={result.url} className="grid gap-x-8 px-6 pb-4 pt-1 sm:grid-cols-2 sm:px-8">
+        {[...result.items]
+          .sort((a, b) => ORDER[a.status] - ORDER[b.status])
+          .map((item, i) => (
+            <li
+              key={item.id}
+              className={`border-b border-[var(--border)] ${isExample ? "" : "enter"}`}
+              style={{ ["--delay" as string]: `${i * 45}ms` }}
+            >
+              <details className="group py-3" open={!isExample && item.status !== "pass"}>
+                <summary className="flex list-none items-center gap-3 text-[0.95rem] [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden="true" className={`shrink-0 ${MARK[item.status]}`} />
+                  <span className="sr-only">{LABEL[item.status]}: </span>
+                  <span className={`flex-1 ${item.status === "pass" ? "font-medium" : "font-bold"}`}>{item.title}</span>
+                  <span aria-hidden="true" className="text-[var(--text-subtle)] group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="mt-1.5 break-words pl-6 text-sm text-[var(--text-muted)]">{item.detail}</p>
+              </details>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
+
+export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<QuickCheckResult | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // "/#check" links land with the field ready to type in.
+  useEffect(() => {
+    const focusFromHash = () => {
+      // Supabase sends reset links to the site root if the reset page is not in its allowed list.
+      if (/[#&](type=recovery|error_code=)/.test(window.location.hash)) {
+        window.location.replace(`/auth?mode=reset${window.location.hash}`);
+        return;
+      }
+      if (window.location.hash === "#check") input.current?.focus();
+    };
+    focusFromHash();
+    window.addEventListener("hashchange", focusFromHash);
+    return () => window.removeEventListener("hashchange", focusFromHash);
+  }, []);
 
   const run = async (target: string) => {
-    if (!target.trim()) {
+    const host = target.trim();
+    if (!host) {
       setError("Enter a website address, such as example.com.");
+      input.current?.focus();
       return;
     }
-    setBusy(true);
+    setBusy(host.replace(/^https?:\/\//, ""));
     setError(null);
-    setResult(null);
+    // On narrow screens the result sits below the form.
+    if (window.innerWidth < 1024) panel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
     try {
       const res = await fetch("/api/quick-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: target }),
+        body: JSON.stringify({ url: host }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "The check could not finish. Try again.");
       setResult(data as QuickCheckResult);
     } catch (err) {
+      setResult(null);
       setError(err instanceof Error ? err.message : "The check could not finish. Try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
-    <>
-      <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
-        <div className="min-w-0">
-          {intro}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(url);
-            }}
-            className="enter mt-8 flex flex-col gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-2 shadow-[var(--shadow-lift)] focus-within:border-[var(--accent)] sm:flex-row"
-            style={{ ["--delay" as string]: "240ms" }}
-            noValidate
+    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div id="check" className="enter scroll-mt-28" style={{ ["--delay" as string]: "300ms" }}>
+        <p className="max-w-md text-xl leading-snug">
+          SiteIQ tests your website in a real browser, keeps watching it afterwards, and tells you what to fix.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(url);
+          }}
+          className="mt-8"
+          noValidate
+        >
+          <label htmlFor="check-url" className="mb-2 block font-bold">
+            Website address
+          </label>
+          <input
+            ref={input}
+            id="check-url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="yourwebsite.com"
+            inputMode="url"
+            autoCapitalize="none"
+            autoComplete="url"
+            spellCheck={false}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "check-error" : "check-limits"}
+            className="h-16 w-full rounded-[3px] border-[2.5px] border-[var(--text)] bg-[var(--surface)] px-5 text-xl font-medium placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)]"
+          />
+          <button
+            type="submit"
+            disabled={Boolean(busy)}
+            className="lift mt-2.5 h-16 w-full rounded-[3px] bg-[var(--accent)] text-lg font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-70"
           >
-            <label htmlFor="check-url" className="sr-only">
-              Website address
-            </label>
-            <input
-              id="check-url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="yourwebsite.com"
-              inputMode="url"
-              autoCapitalize="none"
-              autoComplete="url"
-              spellCheck={false}
-              className="h-12 w-full min-w-0 shrink-0 rounded-xl bg-transparent px-4 text-base text-[var(--text)] placeholder:text-[var(--text-subtle)] sm:w-auto sm:flex-1"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="lift inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-7 font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)] disabled:opacity-70"
-            >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              {busy ? "Checking" : "Check my site"}
-            </button>
-          </form>
-          <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-[var(--text-muted)]">
-            <span>No account needed. Try</span>
-            {EXAMPLES.map((example) => (
-              <button
-                key={example}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setUrl(example);
-                  void run(example);
-                }}
-                className="lift rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 font-semibold hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              >
-                {example}
-              </button>
-            ))}
+            {busy ? "Checking" : "Check my site"}
+          </button>
+        </form>
+        {error && (
+          <p id="check-error" role="alert" className="mt-3 bg-[var(--danger-soft)] px-4 py-3 text-[var(--danger)]">
+            {error}
           </p>
-          {error && (
-            <p role="alert" className="mt-4 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-[var(--danger)]">
-              {error}
-            </p>
-          )}
-        </div>
-
-        <div className="min-w-0" aria-live="polite">
-          {result ? (
-            <ScoreCard result={result} />
-          ) : busy ? (
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 shadow-[var(--shadow-lift)]">
-              <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                <div className="loading-bar h-full w-1/3 rounded-full bg-[var(--accent)]" />
-              </div>
-              <ul className="mt-6 space-y-4">
-                {PHASES.map((phase, i) => (
-                  <li
-                    key={phase}
-                    className="enter flex items-center gap-3 font-semibold"
-                    style={{ ["--delay" as string]: `${i * 700}ms` }}
-                  >
-                    <span className="pulse-dot h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
-                    {phase}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <InspectDemo />
-          )}
+        )}
+        <p id="check-limits" className="mt-3 text-sm text-[var(--text-muted)]">
+          Free and without an account. Reads one page, does not run its scripts, and samples up to 12 links.
+        </p>
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--text-muted)]">
+          Try
+          {EXAMPLES.map((example) => (
+            <button
+              key={example}
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => {
+                setUrl(example);
+                void run(example);
+              }}
+              className="py-1 font-bold underline decoration-[var(--border-strong)] decoration-2 underline-offset-4 hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
+            >
+              {example}
+            </button>
+          ))}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-6">
+          <div>
+            <p className="font-bold">Need clicks, forms and phone layouts?</p>
+            <p className="text-sm text-[var(--text-muted)]">Full browser tests are free with an account.</p>
+          </div>
+          <Link
+            href={isAuthenticated ? "/app/testing" : "/auth?mode=signup"}
+            className="lift inline-flex h-11 items-center rounded-[3px] border-2 border-[var(--text)] px-5 font-bold hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            Run a full test
+          </Link>
         </div>
       </div>
 
-      {result && (
-        <section className="mt-12" aria-label="Check results">
-          <ul className="grid gap-3 md:grid-cols-2">
-            {[...result.items]
-              .sort((a, b) => ORDER[a.status] - ORDER[b.status])
-              .map((item, i) => {
-                const { icon: Icon, label, color, soft } = STATUS[item.status];
-                return (
-                  <li
-                    key={item.id}
-                    className="enter flex gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
-                    style={{ ["--delay" as string]: `${i * 60}ms` }}
-                  >
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${soft}`}>
-                      <Icon className={`h-5 w-5 ${color}`} aria-label={label} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-bold">{item.title}</p>
-                      <p className="break-words text-sm text-[var(--text-muted)]">{item.detail}</p>
-                    </div>
-                  </li>
-                );
-              })}
-          </ul>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[var(--accent-soft)] p-5">
-            <p className="max-w-2xl text-sm">
-              This read one page without running its scripts. A full test opens your site in a real browser, follows
-              pages, catches script errors and checks phone and tablet layouts.
+      <div
+        ref={panel}
+        aria-live="polite"
+        className="enter min-w-0 scroll-mt-24 border border-t-8 border-[var(--border)] border-t-[var(--accent)] bg-[var(--surface)] shadow-[var(--shadow-lift)]"
+        style={{ ["--delay" as string]: "420ms" }}
+      >
+        {busy ? (
+          <Waiting host={busy} />
+        ) : (
+          <Sheet result={result ?? EXAMPLE_RESULT} isExample={!result} />
+        )}
+        {result && !busy && (
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--accent-soft)] px-6 py-5 sm:px-8">
+            <p className="max-w-md text-sm">
+              This read one page without running it. A full test opens it in a real browser, follows links, catches
+              script errors and checks phone and tablet layouts.
             </p>
             <Link
               href={isAuthenticated ? "/app/testing" : "/auth?mode=signup"}
-              className="lift inline-flex h-11 items-center rounded-xl bg-[var(--accent)] px-5 text-sm font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+              className="lift inline-flex h-11 items-center rounded-[3px] bg-[var(--accent)] px-5 text-sm font-bold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
             >
-              {isAuthenticated ? "Run a full test" : "Create an account for full tests"}
+              {isAuthenticated ? "Run a full test" : "Create a free account"}
             </Link>
           </div>
-        </section>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 }

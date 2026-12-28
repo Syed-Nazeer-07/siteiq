@@ -12,7 +12,7 @@ SiteIQ is built around real execution rather than simulated metrics or placehold
 
 - **Automated Website Testing**: Crawls authorized websites in isolated Playwright browser contexts to detect broken links, non-navigable buttons, broken images, JavaScript console/page exceptions, failed network requests, multi-hop redirect chains, mobile/tablet/desktop layout overflow, WCAG accessibility issues, performance timings, and form/login validation behavior.
 - **Natural-Language & Custom Test Suites**: Compiles plain-English instructions (for example: *"Open my website, navigate to the pricing page, verify that the signup button works, and check whether the registration form validates invalid email addresses"*) into guarded, deterministic Playwright execution steps.
-- **Live Browser Execution Monitoring**: Streams real viewport PNG/JPEG screenshots, element bounding-box cursor coordinates, current action status, execution timelines, elapsed timer, failure screenshots, and Pause / Resume / Stop controls over low-latency Server-Sent Events (SSE). Explicitly labeled as screenshot-based execution monitoring when video streaming is absent.
+- **Live run view**: a large browser stage showing a screenshot for each step (not video), with the page address and title, a pointer, click marker and element outline where the test actually clicked or typed, a step timeline, findings as they are found, and Pause / Resume / Stop. Updates arrive over Server-Sent Events. A panel follows active runs while you use the rest of the app; closing it does not stop the test. Stored test credentials are blacked out of screenshots.
 - **Competitor Intelligence**: Captures public competitor snapshots while respecting `robots.txt`, strips ephemeral noise (timestamps, relative time strings, tracking IDs, rotating ad labels), classifies meaningful updates (pricing, features, navigation, announcements, positioning, redesigns, tech stack), renders a structured **Pricing Tier Matrix**, computes **screenshot visual delta percentages**, and provides both a **synchronized Before / After Overlay Slider** and **Side-by-Side** comparison view.
 - **Persistent Website Monitoring & Visualization**: Executes scheduled checks for HTTP availability, response latency regressions (`LatencyBarChart`), TLS/SSL certificate expiration (`node:tls`), normalized content changes, competitor updates, and test suite regressions with retry policies and notifications.
 - **Interactive Analytics & Evidence-Backed Reporting**: Hydrates workspace routes directly via Next.js Server Components with deterministic UTC formatting (`src/lib/format-date.ts`), interactive **TrendLineChart** / **LatencyBarChart** visualizations, multi-period **Report Period Comparison** delta tables, and real PDF (`pdf-lib`) + formula-safe CSV exports referencing exact finding/snapshot IDs.
@@ -60,7 +60,7 @@ flowchart TB
     API -->|"3-Tier Rate Limiter (Upstash -> DB -> Memory)"| RL["Rate Limit Guard (429 + Retry-After)"]
     API -->|"Auth & RBAC Guard"| Auth["Auth Layer (scrypt + HMAC / Supabase Auth + Google OAuth)"]
     API -->|"Tenant-Scoped Queries + Batch Lookups"| DB["Database Adapter (SQLite WAL / Supabase Postgres RLS)"]
-    API -->|"250ms SSE Stream (/api/runs/[id]/stream)"| User
+    API -->|"SSE, checked every 500ms (/api/runs/[id]/stream)"| User
 
     Worker["Concurrent Worker Pool (worker/index.ts)"] -->|"FOR UPDATE SKIP LOCKED / Lease Claim + 15s Renew"| DB
     Worker -->|"Stale Lease Crash Recovery + Retry Budget"| DB
@@ -75,7 +75,7 @@ flowchart TB
 
 ## Technology Stack
 
-- **Frontend**: Next.js 16 (App Router + Server Component initial hydration), React 19, TypeScript (strict), Tailwind CSS v4, Lucide Icons, Geist & Geist Mono fonts
+- **Frontend**: Next.js 16 (App Router + Server Component initial hydration), React 19, TypeScript (strict), Tailwind CSS v4, Lucide Icons, Archivo & JetBrains Mono fonts
 - **Backend & Persistence**: Next.js Route Handlers (REST + SSE), Zod validation, SQLite (`node:sqlite` in WAL mode) for zero-config local execution, Supabase PostgreSQL + Row-Level Security + atomic `rate_limits` / `FOR UPDATE SKIP LOCKED` job RPCs + Private Supabase Storage for cloud persistence
 - **Rate Limiting**: 3-tier `checkRateLimit` (`UPSTASH_REDIS_REST_*` -> Postgres `check_rate_limit` / SQLite `rate_limits` -> single-node fallback) with RFC `Retry-After` response headers
 - **Browser Automation**: Playwright (`BrowserExecutionProvider` abstraction, concurrent multi-job pool, lease heartbeat & recovery, per-run hard timeout abort, optional TinyFish adapter)
@@ -184,15 +184,35 @@ No manual migration required. `SqliteSiteIQDatabase` initializes all normalized 
 ### Supabase PostgreSQL Mode
 
 1. Create a Supabase project and configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
-2. Apply all three SQL migrations in order via the Supabase CLI (`npx supabase db push`) or SQL Editor:
+2. Apply all four SQL migrations in order via the Supabase CLI (`npx supabase db push`) or SQL Editor:
    - `supabase/migrations/0001_initial_schema.sql`: provisions the 20 normalized domain tables, indexes, tenant-isolation Row-Level Security (RLS) policies, and artifact retention helper.
    - `supabase/migrations/0002_rate_limits_and_worker_reliability.sql`: provisions `public.rate_limits`, atomic `public.check_rate_limit` RPC, job lease/retry/timeout columns, `public.claim_next_test_run` / `public.claim_next_snapshot` (`FOR UPDATE SKIP LOCKED`) RPCs, composite indexes, and the private `siteiq-artifacts` bucket RLS policies.
    - `supabase/migrations/0003_harden_internal_table_rls.sql`: enables RLS on `users`, `rate_limits`, and `worker_heartbeats` with self-only user policies so unauthenticated PostgREST keys cannot query internal or user rows.
+   - `supabase/migrations/0004_step_frame_details.sql`: stores the page address, title and clicked element for each screenshot. Runs still work without it, but the live view then shows no element outline or per-step address.
 3. Verify schema readiness and create the private storage bucket automatically:
    ```bash
    npx tsx scripts/setup-supabase.ts
    ```
-4. Under Supabase Dashboard -> **Authentication -> Providers**, enable **Google** with your Google Cloud OAuth Client ID/Secret and configure `<NEXT_PUBLIC_APP_URL>/auth/callback` as an allowed Redirect URL (SiteIQ stores the PKCE code verifier in an HttpOnly `siteiq_pkce` cookie and persists session refresh tokens in `siteiq_refresh`).
+4. Turn on the two settings below if you want Google sign-in and password reset.
+
+#### Google sign-in
+
+The button appears only when Supabase reports the provider as enabled (checked every five minutes). No code change is needed.
+
+1. In Google Cloud Console, set up the OAuth consent screen, then create an OAuth client of type **Web application**.
+2. Add this authorised redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. In Supabase, open **Authentication -> Sign In / Providers -> Google**, enable it and paste the client ID and secret.
+4. In **Authentication -> URL Configuration**, set the Site URL to your app's address and add `<app url>/auth/callback` and `<app url>/auth?mode=reset` to Redirect URLs.
+
+Email sign-ups are not verified. When someone first signs in with Google to an address that already has a password, SiteIQ retires that password and ends its other sessions, so a stranger who registered the address first loses access.
+
+#### Password reset email
+
+Supabase's built-in mail service only delivers to members of your Supabase organisation and allows very few messages an hour. Set up custom SMTP under **Authentication -> Emails -> SMTP Settings** before real users need reset links.
+
+#### Sessions
+
+`src/proxy.ts` renews an expired access token before the page or API route runs, so people stay signed in for up to 14 days.
 
 ---
 
@@ -248,7 +268,7 @@ SiteIQ implements a provider-independent `BrowserExecutionProvider` interface (`
 
 ## Deployment Instructions
 
-1. **Database & Storage (Live Provisioned)**: Provision Supabase PostgreSQL (`yueizoxkeifaibewtrjq` in `ap-south-1`), apply `0001`, `0002`, and `0003`, and verify with `npx tsx scripts/setup-supabase.ts`.
+1. **Database & Storage (Live Provisioned)**: Provision Supabase PostgreSQL (`yueizoxkeifaibewtrjq` in `ap-south-1`), apply `0001` to `0004`, and verify with `npx tsx scripts/setup-supabase.ts`.
 2. **Frontend & API (`vercel.json`)**: Link `Syed-Nazeer-07/siteiq` on Vercel (`vercel login` -> `vercel --prod`), configuring `NEXT_PUBLIC_APP_URL`, 32+ character `SESSION_SECRET` and `CREDENTIALS_ENCRYPTION_KEY`, Supabase keys, and optional `UPSTASH_REDIS_REST_*` / AI / email keys in Vercel Environment Variables.
 3. **Browser Worker**: Run the cloud-bridge local worker (`npm run worker`) for real-time live runs and add GitHub Actions repository secrets (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `CREDENTIALS_ENCRYPTION_KEY`) to enable `.github/workflows/worker-drain.yml` for zero-cost background queue draining.
 
@@ -266,7 +286,7 @@ SiteIQ implements a provider-independent `BrowserExecutionProvider` interface (`
 
 ## Verification
 
-Run typechecking, linting, unit tests (10 tests covering secret validation, scrypt/AES-GCM encryption, SSRF/prompt defense, atomic DB rate limits, batch queries, tenant isolation, and crash recovery), and production build:
+Run typechecking, linting, unit tests (covering secret handling, sessions, workspace isolation, SSRF and prompt defence, rate limits, crash recovery and one real browser run, which is skipped where no browser is installed), and production build:
 
 ```bash
 npm run typecheck
@@ -291,9 +311,11 @@ npx tsx tests/e2e/verify-cloud.ts
 
 ## Known Limitations & Required External Setup
 
-- **Vercel Deployment & Google Cloud OAuth Client Pending User Authorization**: Cloud Supabase PostgreSQL, Auth, Row-Level Security, Private Storage (`yueizoxkeifaibewtrjq`), and external free Ollama AI (`qwen2.5:3b`) are provisioned and verified end-to-end. Normal Vercel production frontend deployment requires running `npx vercel login` (or supplying `VERCEL_TOKEN`), and live Google Sign-In requires enabling the Google OAuth Client ID/Secret in Supabase Dashboard -> Authentication -> Providers -> Google.
+- **Sign-in settings live outside the repository**: Google sign-in needs the provider enabled in Supabase, and password reset emails need custom SMTP (see the setup sections above). Until then the Google button is hidden.
+- **Email addresses are not verified at sign-up.** Anyone can register an address they do not own; linking Google to such an account resets its password and signs out its other sessions.
+- **Not verified here**: the cloud suite (`tests/e2e/verify-cloud.ts`), real Google sign-in, real reset emails and an x64 machine.
 - **Transitional Local Worker Model**: Because free cloud PaaS tiers (`512 MB` RAM) cannot sustain headless Chromium reliably, 24/7 sub-minute queue execution uses the cloud-connected local worker (`npm run worker`), complemented by GitHub Actions scheduled queue drains every 30 minutes.
-- **Live Browser View**: Live execution uses SSE-delivered Playwright viewport screenshots (`250ms` incremental poll stream) rather than WebRTC video streaming, and is labeled as screenshot-based execution monitoring in the UI.
+- **Live run view is not video**: it shows one screenshot per step, sent over Server-Sent Events. The pointer marks where the browser clicked or typed; its movement between two positions is drawn by the app.
 - **Test-Only Loopback Opt-In**: Local fixture verification enables `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS=127.0.0.1` strictly inside test runner scripts; this variable must remain unset in production.
 
 ---

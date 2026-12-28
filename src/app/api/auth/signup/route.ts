@@ -35,8 +35,15 @@ export async function POST(req: Request) {
   try {
     body = SignupSchema.parse(await req.json());
   } catch (err) {
+    const field = err instanceof z.ZodError ? err.issues[0]?.path[0] : undefined;
+    const messages: Record<string, string> = {
+      email: "Enter a valid email address.",
+      name: "Enter your name, at least 2 characters.",
+      password: "Use a password of 8 to 128 characters.",
+      workspaceName: "Team or project names need at least 2 characters.",
+    };
     return NextResponse.json(
-      { error: "Invalid signup payload", details: err instanceof Error ? err.message : undefined },
+      { error: messages[String(field)] ?? "Check the form and try again." },
       { status: 400 }
     );
   }

@@ -65,6 +65,13 @@ export async function POST(req: Request) {
     if (!c) return NextResponse.json({ error: "Competitor not found" }, { status: 404 });
   }
 
+  if (body.suiteId) {
+    const suite = await db.getTestSuite(guard.workspaceId, body.suiteId);
+    if (!suite || suite.website_id !== body.websiteId) {
+      return NextResponse.json({ error: "Saved test set not found for this website" }, { status: 404 });
+    }
+  }
+
   const config = await db.createMonitoringConfig({
     workspace_id: guard.workspaceId,
     website_id: body.websiteId ?? null,

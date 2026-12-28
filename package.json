@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "worker": "tsx worker/index.ts",
-    "fixtures": "tsx scripts/test-fixtures/server.ts"
+    "fixtures": "tsx scripts/test-fixtures/server.ts",
+    "preview:local": "node scripts/preview-local.mjs"
   },
   "dependencies": {
     "@sparticuz/chromium": "^158.0.1",

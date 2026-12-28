@@ -39,6 +39,10 @@ export async function POST(req: Request) {
     );
   }
 
+  if (body.projectId && !(await db.getProject(guard.workspaceId, body.projectId))) {
+    return NextResponse.json({ error: "Project not found in workspace" }, { status: 404 });
+  }
+
   const report = await compileAndCreateReport({
     workspaceId: guard.workspaceId,
     projectId: body.projectId ?? null,

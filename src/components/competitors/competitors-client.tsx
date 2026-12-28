@@ -163,6 +163,7 @@ export function CompetitorsClient({
   };
 
   const deleteCompetitor = async (id: string) => {
+    if (!window.confirm("Delete this competitor and its snapshots?")) return;
     await fetch(`/api/competitors/${id}`, { method: "DELETE" });
     setSelectedId("");
     await reloadAll("");
@@ -174,7 +175,7 @@ export function CompetitorsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Competitors</h1>
+          <h1 className="display text-3xl">Competitors</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             See when a competitor changes pricing, features or wording on their public pages.
           </p>
@@ -186,7 +187,7 @@ export function CompetitorsClient({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -346,7 +347,7 @@ export function CompetitorsClient({
                           </div>
                           <div
                             ref={sliderBoxRef}
-                            className="relative h-72 w-full overflow-hidden rounded-xl border border-[var(--border)] bg-white"
+                            className="relative h-72 w-full overflow-hidden rounded-[4px] border border-[var(--border)] bg-white"
                           >
                             <img
                               src={`/api/screenshots/${compareData.toSnapshot.screenshot_id}`}
@@ -368,7 +369,7 @@ export function CompetitorsClient({
                         </div>
                       ) : (
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-white">
+                          <div className="overflow-hidden rounded-[4px] border border-[var(--border)] bg-white">
                             <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-muted)]">
                               Before
                             </div>
@@ -378,7 +379,7 @@ export function CompetitorsClient({
                               className="h-64 w-full object-contain object-top"
                             />
                           </div>
-                          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-white">
+                          <div className="overflow-hidden rounded-[4px] border border-[var(--border)] bg-white">
                             <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-muted)]">
                               After
                             </div>
@@ -394,7 +395,7 @@ export function CompetitorsClient({
                     {compareData.comparison.pricingComparison?.length > 0 && (
                       <div>
                         <div className="mb-2 text-xs font-semibold">Pricing Tier Matrix</div>
-                        <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                        <div className="overflow-x-auto rounded-[4px] border border-[var(--border)]">
                           <table className="w-full text-left text-xs">
                             <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
                               <tr>
@@ -438,7 +439,7 @@ export function CompetitorsClient({
                           {compareData.comparison.changes.map((c, idx) => (
                             <div
                               key={idx}
-                              className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs"
+                              className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs"
                             >
                               <div className="flex items-center gap-2">
                                 <StatusBadge status={c.severity} />
@@ -456,7 +457,7 @@ export function CompetitorsClient({
 
                     <div>
                       <div className="mb-2 text-xs font-semibold">Normalized Text Diff</div>
-                      <div className="max-h-56 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 font-mono text-xs">
+                      <div className="max-h-56 overflow-y-auto rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 font-mono text-xs">
                         {compareData.comparison.lineDiffs
                           .filter((d) => d.added || d.removed)
                           .slice(0, 40)
