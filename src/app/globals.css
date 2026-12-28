@@ -246,3 +246,16 @@ summary {
     display: none;
   }
 }
+
+/* Marks where the test browser clicked or typed. */
+@keyframes click-ripple {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.4); opacity: 0; }
+}
+.click-ripple {
+  opacity: 0;
+  animation: click-ripple 0.9s ease-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .click-ripple { animation: none; opacity: 0.6; }
+}

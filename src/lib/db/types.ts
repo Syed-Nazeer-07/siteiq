@@ -181,7 +181,15 @@ export interface TestRunRecord {
   created_at: string;
 }
 
+/** What the step's screenshot shows. Coordinates are CSS pixels in the recorded viewport. */
+export interface StepMeta {
+  url?: string;
+  title?: string;
+  box?: { x: number; y: number; width: number; height: number } | null;
+}
+
 export interface ExecutionStepRecord {
+  meta_json?: StepMeta | null;
   id: string;
   workspace_id: string;
   run_id: string;

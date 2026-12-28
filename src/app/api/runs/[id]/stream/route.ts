@@ -38,7 +38,7 @@ export async function GET(
       let lastFingerprint = "";
       let iterations = 0;
 
-      while (!cancelled && iterations < 1100) {
+      while (!cancelled && iterations < 550) {
         iterations += 1;
         const [run, steps, findings, screenshots] = await Promise.all([
           db.getTestRun(guard.workspaceId, id),
@@ -57,7 +57,7 @@ export async function GET(
         if (fp !== lastFingerprint) {
           lastFingerprint = fp;
           sendEvent("snapshot", { run, steps, findings, screenshots });
-        } else if (iterations % 20 === 0) {
+        } else if (iterations % 10 === 0) {
           controller.enqueue(encoder.encode(": keep-alive\n\n"));
         }
 
@@ -71,7 +71,7 @@ export async function GET(
           break;
         }
 
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, 500));
       }
 
       if (!cancelled) {

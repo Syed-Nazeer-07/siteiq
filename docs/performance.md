@@ -40,3 +40,9 @@ earlier single run measured 2.8 s; nothing changed here explains that, so treat 
 
 Page weight did not improve: JavaScript is about the same (475 to 520 KB decoded), and the new landing page transfers
 about 60 KB more in total because of its fonts and screenshots.
+
+## Cost of the richer live view
+
+The automatic audit now scrolls tall pages before judging images, follows one on-screen link by clicking it, and keeps
+the frame from before the click. On the fixture site a full run takes about 5.0 s, up from about 4.7 s (three runs each
+way, one extra step and frame). Click to first recorded step is about 1.3 s, unchanged.

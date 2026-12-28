@@ -695,8 +695,15 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     viewport_height?: number;
     screenshot_id?: string | null;
     duration_ms?: number;
+    meta_json?: ExecutionStepRecord["meta_json"];
   }): Promise<ExecutionStepRecord> {
-    const res = await this.client.from("execution_steps").insert(input).select().single();
+    let res = await this.client.from("execution_steps").insert(input).select().single();
+    // PGRST204: migration 0004 has not been applied yet. Record the step without the extra details.
+    if (res.error?.code === "PGRST204") {
+      const withoutMeta = { ...input };
+      delete withoutMeta.meta_json;
+      res = await this.client.from("execution_steps").insert(withoutMeta).select().single();
+    }
     return this.unwrap<ExecutionStepRecord>(res, "createExecutionStep");
   }
 

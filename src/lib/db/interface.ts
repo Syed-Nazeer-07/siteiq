@@ -228,6 +228,7 @@ export interface SiteIQDatabase {
     viewport_height?: number;
     screenshot_id?: string | null;
     duration_ms?: number;
+    meta_json?: ExecutionStepRecord["meta_json"];
   }): Promise<ExecutionStepRecord>;
   updateExecutionStep(
     id: string,

@@ -25,7 +25,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": shot.mime_type || "image/png",
-      "Cache-Control": "private, max-age=3600",
+      "Cache-Control": "private, max-age=86400, immutable",
     },
   });
 }

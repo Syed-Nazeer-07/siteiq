@@ -1,0 +1,97 @@
+import { mkdtempSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { findCachedChromiumExecutable, PlaywrightBrowserProvider } from "@/lib/browser/playwright-provider";
+import { getDb, resetDbForTests } from "@/lib/db";
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpEqgAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+const page = (body: string) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+  `<title>Fixture</title><link rel="icon" href="data:,"></head><body>${body}</body></html>`;
+
+/** A tall page with one good and one missing lazy image far below the fold, and a link to a second page. */
+const server = http.createServer((req, res) => {
+  if (req.url === "/ok.png") {
+    res.writeHead(200, { "Content-Type": "image/png" }).end(PNG);
+  } else if (req.url === "/pricing") {
+    res.writeHead(200, { "Content-Type": "text/html" }).end(page("<h1>Pricing</h1>"));
+  } else if (req.url === "/") {
+    res.writeHead(200, { "Content-Type": "text/html" }).end(
+      page(
+        `<h1>Home</h1><p><a href="/pricing">Pricing</a></p><div style="height:9000px"></div>` +
+          `<img loading="lazy" alt="good" width="10" height="10" src="/ok.png">` +
+          `<img loading="lazy" alt="gone" width="10" height="10" src="/missing.png">`
+      )
+    );
+  } else {
+    res.writeHead(404).end();
+  }
+});
+
+describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
+  let base = "";
+
+  beforeAll(async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "siteiq-run-"));
+    process.env.SITEIQ_FORCE_LOCAL_DB = "1";
+    process.env.SITEIQ_DB_PATH = path.join(dir, "db.sqlite");
+    process.env.SITEIQ_STORAGE_DIR = path.join(dir, "storage");
+    process.env.SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS = "127.0.0.1";
+    process.env.SITEIQ_AI_PROVIDER = "deterministic";
+    resetDbForTests();
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+  });
+
+  afterAll(() => {
+    server.close();
+  });
+
+  it("records what it clicked on the frame it clicked, and only reports truly broken images", async () => {
+    const db = getDb();
+    const user = await db.createUser({ email: "run@example.test", name: "Run", password_hash: null });
+    const ws = await db.createWorkspace({ name: "Run", slug: "run", owner_id: user.id });
+    const project = await db.createProject({ workspace_id: ws.id, name: "P" });
+    const website = await db.createWebsite({
+      workspace_id: ws.id,
+      project_id: project.id,
+      name: "Fixture",
+      url: base,
+      is_authorized: false,
+      ownership_confirmed: false,
+    });
+    const run = await db.createTestRun({
+      workspace_id: ws.id,
+      project_id: project.id,
+      website_id: website.id,
+      mode: "auto",
+      target_url: base,
+    });
+
+    const result = await new PlaywrightBrowserProvider().executeTestRun({ run, website, testCases: [] });
+    expect(result.status).toBe("completed");
+
+    const findings = await db.listFindingsForRun(ws.id, run.id);
+    const images = findings.filter((f) => f.category === "broken_image");
+    expect(images.map((f) => f.title)).toEqual(["Broken image asset: /missing.png"]);
+
+    const steps = await db.listExecutionSteps(ws.id, run.id);
+    expect(steps.map((s) => s.action)).toContain("scroll");
+
+    const click = steps.find((s) => s.action === "click")!;
+    expect(click.meta_json?.url).toBe(base);
+    const box = click.meta_json!.box!;
+    expect(click.cursor_x).toBeGreaterThanOrEqual(box.x);
+    expect(click.cursor_x).toBeLessThanOrEqual(box.x + box.width);
+    expect(click.screenshot_id).toBeTruthy();
+
+    // Checks that only read the page never claim a pointer.
+    expect(steps.filter((s) => s.action.startsWith("audit_")).every((s) => s.cursor_x === null)).toBe(true);
+  }, 90_000);
+});

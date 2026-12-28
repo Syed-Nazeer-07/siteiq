@@ -229,6 +229,7 @@ function mapExecutionStep(row: Record<string, unknown>): ExecutionStepRecord {
     viewport_height: Number(row.viewport_height ?? 900),
     screenshot_id: row.screenshot_id ? String(row.screenshot_id) : null,
     duration_ms: Number(row.duration_ms ?? 0),
+    meta_json: row.meta_json ? (JSON.parse(String(row.meta_json)) as ExecutionStepRecord["meta_json"]) : null,
     created_at: String(row.created_at),
   };
 }
@@ -425,6 +426,7 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     this.ensureColumn("website_snapshots", "worker_id", "TEXT");
     this.ensureColumn("website_snapshots", "attempt_count", "INTEGER NOT NULL DEFAULT 0");
     this.ensureColumn("website_snapshots", "lease_expires_at", "TEXT");
+    this.ensureColumn("execution_steps", "meta_json", "TEXT");
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -1332,13 +1334,14 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     viewport_height?: number;
     screenshot_id?: string | null;
     duration_ms?: number;
+    meta_json?: ExecutionStepRecord["meta_json"];
   }): Promise<ExecutionStepRecord> {
     const id = uuid();
     const ts = nowIso();
     this.db
       .prepare(
-        `INSERT INTO execution_steps (id, workspace_id, run_id, step_number, action, target, status, detail, cursor_x, cursor_y, viewport_width, viewport_height, screenshot_id, duration_ms, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO execution_steps (id, workspace_id, run_id, step_number, action, target, status, detail, cursor_x, cursor_y, viewport_width, viewport_height, screenshot_id, duration_ms, created_at, meta_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -1355,7 +1358,8 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
         input.viewport_height ?? 900,
         input.screenshot_id ?? null,
         input.duration_ms ?? 0,
-        ts
+        ts,
+        input.meta_json ? JSON.stringify(input.meta_json) : null
       );
     const row = this.db.prepare("SELECT * FROM execution_steps WHERE id = ?").get(id);
     if (!row) throw new Error("Failed to create execution step");

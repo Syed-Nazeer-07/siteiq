@@ -19,6 +19,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { RunDock } from "@/components/live/run-dock";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
 import type { WorkspaceRecord, WorkspaceRole } from "@/lib/db/types";
@@ -284,6 +285,8 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1640px] flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
+
+      <RunDock key={activeWorkspace.id} />
     </div>
   );
 }

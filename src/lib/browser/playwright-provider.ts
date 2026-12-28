@@ -2,10 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Response } from "playwright";
 import { analyzeRunFindings } from "@/lib/ai";
 import { checkRobotsTxtAllowed } from "@/lib/competitors/robots";
-import { getDb, type FindingSeverity, type RunMetrics, type TestRunRecord } from "@/lib/db";
+import { getDb, type FindingRecord, type FindingSeverity, type RunMetrics, type TestRunRecord } from "@/lib/db";
 import { checkDestructiveElementTarget, checkDestructiveInstruction } from "@/lib/security/action-guard";
 import { decryptSecretJson, redactSecrets } from "@/lib/security/redactor";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
@@ -31,7 +31,33 @@ function buildFlexibleTargetRegex(target: string): RegExp {
   return new RegExp(flex, "i");
 }
 
-function findCachedChromiumExecutable(): string | undefined {
+interface Aim {
+  cursor: { x: number; y: number };
+  box: { x: number; y: number; width: number; height: number };
+}
+
+interface Frame {
+  screenshotId: string | null;
+  width: number;
+  height: number;
+  url: string;
+  title: string;
+}
+
+interface StepInput {
+  action: string;
+  target: string;
+  status: "passed" | "failed" | "skipped";
+  detail: string;
+  durationMs: number;
+  page?: Page;
+  frame?: Frame;
+  aim?: Aim | null;
+  screenshotLabel?: string;
+  isFailure?: boolean;
+}
+
+export function findCachedChromiumExecutable(): string | undefined {
   if (process.env.PLAYWRIGHT_EXECUTABLE_PATH && fs.existsSync(process.env.PLAYWRIGHT_EXECUTABLE_PATH)) {
     return process.env.PLAYWRIGHT_EXECUTABLE_PATH;
   }
@@ -125,6 +151,50 @@ async function installSsrfGuards(context: BrowserContext): Promise<void> {
   });
 }
 
+/** Elements that show stored test credentials, to be blacked out of screenshots. */
+async function secretMasks(page: Page, secrets: string[]) {
+  if (secrets.length === 0) return [];
+  await page
+    .evaluate((values) => {
+      for (const el of document.querySelectorAll("input, textarea")) {
+        if (values.includes((el as HTMLInputElement).value)) el.setAttribute("data-siteiq-secret", "");
+      }
+    }, secrets)
+    .catch(() => {});
+  return [page.locator("[data-siteiq-secret]"), ...secrets.map((value) => page.getByText(value))];
+}
+
+/** Scrolls an element into view and puts the real mouse on it, returning where it is. */
+async function aimAt(page: Page, locator: Locator): Promise<Aim | null> {
+  await locator.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+  const box = await locator.boundingBox();
+  if (!box) return null;
+  const cursor = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  await page.mouse.move(cursor.x, cursor.y);
+  return {
+    cursor,
+    box: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
+  };
+}
+
+/** Scrolls to the bottom a screen at a time, so lazy-loaded content is requested. */
+async function scrollThrough(page: Page): Promise<boolean> {
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 40);
+  if (!tall) return false;
+  for (let i = 0; i < 12; i += 1) {
+    const atEnd = await page.evaluate(() => {
+      window.scrollBy({ top: window.innerHeight * 0.9, behavior: "instant" });
+      return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+    });
+    await page.waitForTimeout(60);
+    if (atEnd) break;
+  }
+  await page
+    .waitForFunction(() => Array.from(document.images).every((img) => img.complete), null, { timeout: 2000 })
+    .catch(() => {});
+  return true;
+}
+
 async function captureAndPersistScreenshot(
   page: Page,
   workspaceId: string,
@@ -132,14 +202,16 @@ async function captureAndPersistScreenshot(
   snapshotId: string | null,
   label: string,
   isFailure = false,
-  fullPage = false
+  fullPage = false,
+  secrets: string[] = []
 ): Promise<{ id: string; width: number; height: number } | null> {
   try {
     const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
     const usePng = isFailure || fullPage;
+    const mask = await secretMasks(page, secrets);
     const buffer = usePng
-      ? await page.screenshot({ type: "png", fullPage })
-      : await page.screenshot({ type: "jpeg", quality: 78 });
+      ? await page.screenshot({ type: "png", fullPage, mask, maskColor: "#1f2a2c" })
+      : await page.screenshot({ type: "jpeg", quality: 78, mask, maskColor: "#1f2a2c" });
     const ext = usePng ? "png" : "jpg";
     const mimeType = usePng ? "image/png" : "image/jpeg";
     const key = `${workspaceId}/${runId ?? snapshotId ?? "misc"}/${crypto.randomUUID()}.${ext}`;
@@ -268,15 +340,43 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       screenshotId?: string | null;
     }> = [];
 
-    const recordedFindingKeys = new Set<string>();
+    // A run picked up again after a crash keeps what it already recorded.
+    const earlierSteps = run.attempt_count > 1 ? await db.listExecutionSteps(run.workspace_id, run.id) : [];
+    const earlierFindings = run.attempt_count > 1 ? await db.listFindingsForRun(run.workspace_id, run.id) : [];
+    const persistedFindings: FindingRecord[] = [...earlierFindings];
+    let saving: Promise<unknown> = Promise.resolve();
+    let saveError: unknown = null;
+
+    const recordedFindingKeys = new Set<string>(
+      earlierFindings.map((f) => `${f.category}|${f.page_url}|${f.title}|${f.selector ?? ""}`)
+    );
     const addFinding = (item: (typeof collectedFindings)[number]) => {
       const key = `${item.category}|${item.pageUrl}|${item.title}|${item.selector ?? ""}`;
       if (recordedFindingKeys.has(key)) return;
       recordedFindingKeys.add(key);
-      collectedFindings.push({
-        ...item,
-        description: redactSecrets(item.description, secretList),
-      });
+      const finding = { ...item, description: redactSecrets(item.description, secretList) };
+      collectedFindings.push(finding);
+      saving = saving
+        .then(async () => {
+          persistedFindings.push(
+            await db.createFinding({
+              workspace_id: run.workspace_id,
+              run_id: run.id,
+              website_id: run.website_id,
+              category: finding.category,
+              severity: finding.severity,
+              title: redactSecrets(finding.title, secretList),
+              description: finding.description,
+              evidence_json: finding.evidence ?? {},
+              page_url: redactSecrets(finding.pageUrl, secretList),
+              selector: finding.selector ?? null,
+              screenshot_id: finding.screenshotId ?? null,
+            })
+          );
+        })
+        .catch((err: unknown) => {
+          saveError = err;
+        });
     };
 
     const metrics: RunMetrics = {
@@ -291,54 +391,55 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       redirectsDetected: 0,
     };
 
-    let stepCounter = 0;
-    const recordStep = async (params: {
-      action: string;
-      target: string;
-      status: "passed" | "failed" | "skipped";
-      detail: string;
-      page?: Page;
-      cursor?: { x: number; y: number } | null;
-      screenshotLabel?: string;
-      isFailure?: boolean;
-      durationMs: number;
-    }) => {
+    let stepCounter = earlierSteps.length;
+
+    const captureFrame = async (page: Page, label: string, isFailure = false): Promise<Frame> => {
+      const size = page.viewportSize() ?? { width: 1440, height: 900 };
+      const url = redactSecrets(page.url(), secretList);
+      const title = redactSecrets(await page.title().catch(() => ""), secretList);
+      const shot = await captureAndPersistScreenshot(
+        page,
+        run.workspace_id,
+        run.id,
+        null,
+        redactSecrets(label, secretList),
+        isFailure,
+        false,
+        secretList
+      );
+      return { screenshotId: shot?.id ?? null, width: size.width, height: size.height, url, title };
+    };
+
+    const recordStep = async (params: StepInput) => {
       stepCounter += 1;
-      let screenshotId: string | null = null;
-      let vw = 1440;
-      let vh = 900;
-      if (params.page) {
-        const vp = params.page.viewportSize();
-        if (vp) {
-          vw = vp.width;
-          vh = vp.height;
-        }
-        const shot = await captureAndPersistScreenshot(
-          params.page,
-          run.workspace_id,
-          run.id,
-          null,
-          params.screenshotLabel ?? `${params.action}: ${params.target}`,
-          Boolean(params.isFailure)
-        );
-        screenshotId = shot?.id ?? null;
-      }
+      const number = stepCounter;
+      // `frame` is one taken before the action, so the pointer is drawn on what was actually clicked.
+      const frame =
+        params.frame ??
+        (params.page
+          ? await captureFrame(
+              params.page,
+              params.screenshotLabel ?? `${params.action}: ${params.target}`,
+              Boolean(params.isFailure)
+            )
+          : null);
       await db.createExecutionStep({
         workspace_id: run.workspace_id,
         run_id: run.id,
-        step_number: stepCounter,
+        step_number: number,
         action: params.action,
         target: redactSecrets(params.target, secretList),
         status: params.status,
         detail: redactSecrets(params.detail, secretList),
-        cursor_x: params.cursor?.x ?? null,
-        cursor_y: params.cursor?.y ?? null,
-        viewport_width: vw,
-        viewport_height: vh,
-        screenshot_id: screenshotId,
+        cursor_x: params.aim?.cursor.x ?? null,
+        cursor_y: params.aim?.cursor.y ?? null,
+        viewport_width: frame?.width ?? 1440,
+        viewport_height: frame?.height ?? 900,
+        screenshot_id: frame?.screenshotId ?? null,
         duration_ms: params.durationMs,
+        meta_json: frame ? { url: frame.url, title: frame.title, box: params.aim?.box ?? null } : null,
       });
-      return screenshotId;
+      return frame?.screenshotId ?? null;
     };
 
     let browser: Browser | null = null;
@@ -467,6 +568,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           metrics,
           addFinding,
           recordStep,
+          captureFrame,
           startTime,
           maxTimeoutMs,
           abortSignal,
@@ -493,6 +595,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           metrics,
           addFinding,
           recordStep,
+          captureFrame,
           startTime,
           maxTimeoutMs,
           abortSignal,
@@ -515,24 +618,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         throw new Error("Execution timeout exceeded");
       }
 
-      // Persist all collected findings
-      const persistedFindings = [];
-      for (const f of collectedFindings) {
-        const saved = await db.createFinding({
-          workspace_id: run.workspace_id,
-          run_id: run.id,
-          website_id: run.website_id,
-          category: f.category,
-          severity: f.severity,
-          title: f.title,
-          description: f.description,
-          evidence_json: f.evidence ?? {},
-          page_url: f.pageUrl,
-          selector: f.selector ?? null,
-          screenshot_id: f.screenshotId ?? null,
-        });
-        persistedFindings.push(saved);
-      }
+      await saving;
+      if (saveError) throw saveError;
 
       const healthScore = computeHealthScore(persistedFindings);
 
@@ -616,6 +703,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         summary: message,
       };
     } finally {
+      await saving;
       abortSignal?.removeEventListener("abort", onAbort);
       if (browser) {
         await browser.close().catch(() => {});
@@ -640,17 +728,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       evidence?: Record<string, unknown>;
       screenshotId?: string | null;
     }) => void;
-    recordStep: (params: {
-      action: string;
-      target: string;
-      status: "passed" | "failed" | "skipped";
-      detail: string;
-      page?: Page;
-      cursor?: { x: number; y: number } | null;
-      screenshotLabel?: string;
-      isFailure?: boolean;
-      durationMs: number;
-    }) => Promise<string | null>;
+    recordStep: (params: StepInput) => Promise<string | null>;
+    captureFrame: (page: Page, label: string, isFailure?: boolean) => Promise<Frame>;
     startTime: number;
     maxTimeoutMs: number;
     abortSignal?: AbortSignal;
@@ -661,7 +740,19 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
 
     const visited = new Set<string>();
     const queue: string[] = [run.target_url];
+    /** How each queued page was linked, so it can be reached by clicking the link. */
+    const linkFor = new Map<string, { raw: string; text: string }>();
     const maxPages = 5;
+
+    const halted = async () => {
+      if ((await checkControlSignals(run.id, ctx.abortSignal)) !== "stop") return false;
+      await db.updateTestRun(run.id, {
+        status: "stopped",
+        current_action: "Stopped by user",
+        completed_at: new Date().toISOString(),
+      });
+      return true;
+    };
 
     while (queue.length > 0 && visited.size < maxPages) {
       if (Date.now() - ctx.startTime > ctx.maxTimeoutMs) break;
@@ -685,7 +776,32 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       let redirectCount = 0;
 
       try {
-        const res = await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
+        // Follow the link the way a visitor would when it is on screen; otherwise open the address.
+        let res: Response | null = null;
+        const link = linkFor.get(targetUrl);
+        if (link && !checkDestructiveElementTarget(link.text).blocked) {
+          const anchor = page.locator(`a[href=${JSON.stringify(link.raw)}]:not([target="_blank"]):visible`).first();
+          if ((await anchor.count().catch(() => 0)) > 0) {
+            const aim = await aimAt(page, anchor);
+            if (aim) {
+              const frame = await ctx.captureFrame(page, `Before clicking "${link.text || link.raw}"`);
+              [res] = await Promise.all([
+                page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 8000 }).catch(() => null),
+                anchor.click({ timeout: 5000 }).catch(() => {}),
+              ]);
+              await recordStep({
+                action: "click",
+                target: link.text || link.raw,
+                status: "passed",
+                detail: res ? `Clicked the link to ${targetUrl}` : "The click did not load a new page; opening the address instead",
+                frame,
+                aim,
+                durationMs: Date.now() - navStart,
+              });
+            }
+          }
+        }
+        res ??= await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
         await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
         responseStatus = res?.status() ?? 0;
 
@@ -803,11 +919,28 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         }
       }
 
+      if (await halted()) return "stopped";
+
+      // Scroll the whole page first, so lazy images are not mistaken for broken ones.
+      await db.updateTestRun(run.id, { current_action: `Scrolling through ${page.url()}` });
+      const scrollStart = Date.now();
+      if (await scrollThrough(page)) {
+        await recordStep({
+          action: "scroll",
+          target: page.url(),
+          status: "passed",
+          detail: "Scrolled to the bottom of the page",
+          page,
+          durationMs: Date.now() - scrollStart,
+        });
+      }
+
       // Check broken images
+      const linkCheckStart = Date.now();
       await db.updateTestRun(run.id, { current_action: `Checking images & assets on ${page.url()}` });
       const brokenImgs = await page.evaluate(() => {
         return Array.from(document.querySelectorAll("img"))
-          .filter((img) => !img.complete || img.naturalWidth === 0)
+          .filter((img) => img.complete && img.naturalWidth === 0)
           .map((img) => ({
             src: img.getAttribute("src") ?? "(no src)",
             alt: img.getAttribute("alt") ?? "",
@@ -835,14 +968,11 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         const anchors = Array.from(document.querySelectorAll("a[href]")).map((a) => {
           const href = (a as HTMLAnchorElement).href;
           const rawHref = a.getAttribute("href") ?? "";
-          const rect = a.getBoundingClientRect();
           return {
             text: (a.textContent ?? "").trim().slice(0, 80),
             href,
             rawHref,
             sameOrigin: href.startsWith(origin),
-            x: Math.round(rect.left + rect.width / 2),
-            y: Math.round(rect.top + rect.height / 2),
           };
         });
         const deadButtons = Array.from(document.querySelectorAll("button, a[role='button']")).filter((el) => {
@@ -882,6 +1012,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         metrics.linksChecked = (metrics.linksChecked ?? 0) + 1;
         if (link.sameOrigin && !visited.has(link.href) && queue.length < 8) {
           queue.push(link.href);
+          linkFor.set(link.href, { raw: link.rawHref, text: link.text });
         }
         const ssrfOk = await validateUrlWithDns(link.href);
         if (!ssrfOk.valid) continue;
@@ -918,15 +1049,18 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         action: "audit_links",
         target: page.url(),
         status: "passed",
-        detail: `Verified ${linksToVerify.length} links and ${brokenImgs.length} broken images`,
-        cursor: linksToVerify[0] ? { x: linksToVerify[0].x, y: linksToVerify[0].y } : null,
-        durationMs: 120,
+        detail: `Checked ${linksToVerify.length} ${linksToVerify.length === 1 ? "link" : "links"}. ${brokenImgs.length} broken ${brokenImgs.length === 1 ? "image" : "images"}.`,
+        durationMs: Date.now() - linkCheckStart,
       });
 
       // Run accessibility & responsive checks on entry page
       if (metrics.pagesCrawled === 1) {
+        if (await halted()) return "stopped";
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
         await this.runAccessibilityCheck(page, metrics, addFinding, recordStep);
+        if (await halted()) return "stopped";
         await this.runResponsiveChecks(page, metrics, addFinding, recordStep);
+        if (await halted()) return "stopped";
         // Restore desktop viewport
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(run.target_url, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
@@ -937,7 +1071,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             page,
             ctx.decryptedCreds,
             addFinding,
-            recordStep
+            recordStep,
+            ctx.captureFrame
           );
         }
       }
@@ -959,14 +1094,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       evidence?: Record<string, unknown>;
       screenshotId?: string | null;
     }) => void,
-    recordStep: (params: {
-      action: string;
-      target: string;
-      status: "passed" | "failed" | "skipped";
-      detail: string;
-      page?: Page;
-      durationMs: number;
-    }) => Promise<string | null>
+    recordStep: (params: StepInput) => Promise<string | null>
   ): Promise<void> {
     const start = Date.now();
     const a11y = await page.evaluate(() => {
@@ -1127,16 +1255,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       evidence?: Record<string, unknown>;
       screenshotId?: string | null;
     }) => void,
-    recordStep: (params: {
-      action: string;
-      target: string;
-      status: "passed" | "failed" | "skipped";
-      detail: string;
-      page?: Page;
-      screenshotLabel?: string;
-      isFailure?: boolean;
-      durationMs: number;
-    }) => Promise<string | null>
+    recordStep: (params: StepInput) => Promise<string | null>
   ): Promise<void> {
     const viewports = [
       { label: "Desktop", width: 1440, height: 900 },
@@ -1215,18 +1334,13 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       evidence?: Record<string, unknown>;
       screenshotId?: string | null;
     }) => void,
-    recordStep: (params: {
-      action: string;
-      target: string;
-      status: "passed" | "failed" | "skipped";
-      detail: string;
-      page?: Page;
-      durationMs: number;
-    }) => Promise<string | null>
+    recordStep: (params: StepInput) => Promise<string | null>,
+    captureFrame: (page: Page, label: string) => Promise<Frame>
   ): Promise<void> {
     const start = Date.now();
     const emailInput = page.locator("input[type='email'], input[name*='email' i]").first();
     if ((await emailInput.count()) > 0) {
+      const aim = await aimAt(page, emailInput);
       await emailInput.fill("invalid-email-format");
       const valid = await emailInput.evaluate((el) => (el as HTMLInputElement).checkValidity());
       await recordStep({
@@ -1237,6 +1351,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           ? "Email input accepted invalid email format without constraint error"
           : "Email input correctly rejected invalid email format",
         page,
+        aim,
         durationMs: Date.now() - start,
       });
       if (valid) {
@@ -1260,18 +1375,33 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         await userInput.fill(creds.email ?? creds.username ?? "");
         await pwInput.fill(creds.password);
         const submitBtn = page.locator("button[type='submit'], input[type='submit']").first();
-        if ((await submitBtn.count()) > 0) {
+        const aim = (await submitBtn.count()) > 0 ? await aimAt(page, submitBtn) : null;
+        const frame = await captureFrame(page, "Test credentials entered");
+        if (aim) {
           await submitBtn.click();
           await page.waitForTimeout(500);
         }
         await recordStep({
           action: "login_flow",
           target: "Authorized test login form",
-          status: "passed",
-          detail: "Submitted authorized workspace test credentials (secret values masked)",
-          page,
+          status: aim ? "passed" : "skipped",
+          detail: aim
+            ? "Submitted the stored test credentials. Whether sign-in succeeded is not checked."
+            : "Filled the form, but found no submit button.",
+          frame,
+          aim,
           durationMs: Date.now() - loginStart,
         });
+        if (aim) {
+          await recordStep({
+            action: "result",
+            target: "Authorized test login form",
+            status: "passed",
+            detail: `Page after submitting: ${page.url()}`,
+            page,
+            durationMs: 0,
+          });
+        }
       }
     }
   }
@@ -1294,17 +1424,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       evidence?: Record<string, unknown>;
       screenshotId?: string | null;
     }) => void;
-    recordStep: (params: {
-      action: string;
-      target: string;
-      status: "passed" | "failed" | "skipped";
-      detail: string;
-      page?: Page;
-      cursor?: { x: number; y: number } | null;
-      screenshotLabel?: string;
-      isFailure?: boolean;
-      durationMs: number;
-    }) => Promise<string | null>;
+    recordStep: (params: StepInput) => Promise<string | null>;
+    captureFrame: (page: Page, label: string, isFailure?: boolean) => Promise<Frame>;
     startTime: number;
     maxTimeoutMs: number;
     abortSignal?: AbortSignal;
@@ -1367,10 +1488,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             .locator("a, button")
             .filter({ hasText: rx })
             .first();
-          let cursor: { x: number; y: number } | null = null;
           if ((await link.count()) > 0) {
-            const box = await link.boundingBox();
-            if (box) cursor = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+            const aim = await aimAt(page, link);
+            const frame = await ctx.captureFrame(page, `Before clicking "${step.keyword}"`);
             await link.click();
             await page.waitForLoadState("domcontentloaded", { timeout: 10000 }).catch(() => {});
             metrics.pagesCrawled = (metrics.pagesCrawled ?? 0) + 1;
@@ -1379,9 +1499,17 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
               target: step.keyword,
               status: "passed",
               detail: `Navigated to ${page.url()}`,
-              page,
-              cursor,
+              frame,
+              aim,
               durationMs: Date.now() - stepStart,
+            });
+            await recordStep({
+              action: "result",
+              target: step.keyword,
+              status: "passed",
+              detail: `Page after the click: ${page.url()}`,
+              page,
+              durationMs: 0,
             });
           } else {
             // Try direct path navigation on same origin
@@ -1445,10 +1573,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             continue;
           }
 
-          const box = await locator.boundingBox();
-          const cursor = box
-            ? { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
-            : null;
+          const aim = await aimAt(page, locator);
+          const frame = await ctx.captureFrame(page, `Before clicking "${step.target}"`);
           const prevUrl = page.url();
           await locator.click();
           await page.waitForTimeout(400);
@@ -1460,9 +1586,17 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
               page.url() !== prevUrl
                 ? `Clicked "${step.target}", navigated to ${page.url()}`
                 : `Clicked "${step.target}" on ${page.url()}`,
-            page,
-            cursor,
+            frame,
+            aim,
             durationMs: Date.now() - stepStart,
+          });
+          await recordStep({
+            action: "result",
+            target: step.target,
+            status: "passed",
+            detail: `Page after the click: ${page.url()}`,
+            page,
+            durationMs: 0,
           });
         } else if (step.type === "fill") {
           const inputLoc = page
@@ -1471,10 +1605,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             )
             .first();
           if ((await inputLoc.count()) > 0) {
-            const box = await inputLoc.boundingBox();
-            const cursor = box
-              ? { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
-              : null;
+            const aim = await aimAt(page, inputLoc);
             await inputLoc.fill(step.value);
             await recordStep({
               action: "fill",
@@ -1482,7 +1613,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
               status: "passed",
               detail: `Entered value into "${step.target}"`,
               page,
-              cursor,
+              aim,
               durationMs: Date.now() - stepStart,
             });
           } else {
@@ -1530,11 +1661,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             continue;
           }
 
-          const box = await emailInput.boundingBox();
-          const cursor = box
-            ? { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
-            : null;
+          const aim = await aimAt(page, emailInput);
           await emailInput.fill("not-an-email");
+          const frame = await ctx.captureFrame(page, "Invalid email typed");
           const nativeInvalid = await emailInput.evaluate(
             (el) => !(el as HTMLInputElement).checkValidity()
           );
@@ -1563,10 +1692,18 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             detail: passed
               ? "Form rejected invalid email 'not-an-email' and preserved validation boundary."
               : "Form failed to display validation or allowed invalid email submission.",
-            page,
-            cursor,
-            isFailure: !passed,
+            frame,
+            aim,
             durationMs: Date.now() - stepStart,
+          });
+          await recordStep({
+            action: "result",
+            target: "Registration email validation",
+            status: passed ? "passed" : "failed",
+            detail: `Page after submitting: ${page.url()}`,
+            page,
+            isFailure: !passed,
+            durationMs: 0,
           });
 
           if (!passed) {
@@ -1590,7 +1727,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             });
             continue;
           }
-          await this.runAuthorizedFormAndLoginChecks(page, ctx.decryptedCreds, addFinding, recordStep);
+          await this.runAuthorizedFormAndLoginChecks(page, ctx.decryptedCreds, addFinding, recordStep, ctx.captureFrame);
         } else if (step.type === "assert_text") {
           const text = await page.locator("body").innerText();
           const found = text.toLowerCase().includes(step.expected.toLowerCase());
