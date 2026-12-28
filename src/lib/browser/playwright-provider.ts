@@ -133,7 +133,15 @@ export async function retryBusyBinary<T>(start: () => Promise<T>, waitMs = 300, 
  */
 let unpacking: Promise<string> | null = null;
 
-async function launchIsolatedBrowser(): Promise<Browser> {
+/**
+ * The serverless build asks for software OpenGL, which draws every frame so slowly on a small
+ * server that screenshots time out. Without these two flags WebGL still works.
+ */
+export function serverlessArgs(args: string[]): string[] {
+  return args.filter((arg) => !/^--use-(gl|angle)=/.test(arg));
+}
+
+export async function launchIsolatedBrowser(): Promise<Browser> {
   // All traffic goes through the checking proxy, including loopback ("<-loopback>").
   const proxy = { server: await getEgressProxyUrl(), bypass: "<-loopback>" };
   const webRtc = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
@@ -146,7 +154,7 @@ async function launchIsolatedBrowser(): Promise<Browser> {
     });
     const executablePath = await unpacking;
     return retryBusyBinary(() =>
-      chromium.launch({ headless: true, proxy, executablePath, args: [...serverless.args, webRtc] })
+      chromium.launch({ headless: true, proxy, executablePath, args: [...serverlessArgs(serverless.args), webRtc] })
     );
   }
 
@@ -232,9 +240,10 @@ async function captureAndPersistScreenshot(
     const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
     const usePng = isFailure || fullPage;
     const mask = await secretMasks(page, secrets);
+    const options = { mask, maskColor: "#1f2a2c", timeout: 10000 };
     const buffer = usePng
-      ? await page.screenshot({ type: "png", fullPage, mask, maskColor: "#1f2a2c" })
-      : await page.screenshot({ type: "jpeg", quality: 78, mask, maskColor: "#1f2a2c" });
+      ? await page.screenshot({ ...options, type: "png", fullPage })
+      : await page.screenshot({ ...options, type: "jpeg", quality: 78 });
     const ext = usePng ? "png" : "jpg";
     const mimeType = usePng ? "image/png" : "image/jpeg";
     const key = `${workspaceId}/${runId ?? snapshotId ?? "misc"}/${crypto.randomUUID()}.${ext}`;
@@ -252,7 +261,10 @@ async function captureAndPersistScreenshot(
       is_failure: isFailure,
     });
     return { id: rec.id, width: viewport.width, height: viewport.height };
-  } catch {
+  } catch (err) {
+    // The test goes on without the picture, but the reason has to reach the logs.
+    const reason = String(err instanceof Error ? err.message : err).replace(/\n[\s\S]*/, "");
+    console.warn(`[screenshot] not saved for run ${runId ?? snapshotId}: ${redactSecrets(reason, secrets)}`);
     return null;
   }
 }
