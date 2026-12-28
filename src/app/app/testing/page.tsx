@@ -140,6 +140,7 @@ export default function WebsiteTestingPage() {
   };
 
   const handleDeleteSuite = async (id: string) => {
+    if (!window.confirm("Delete this saved set of tests?")) return;
     await fetch(`/api/suites/${id}`, { method: "DELETE" });
     await loadData();
   };
@@ -147,12 +148,12 @@ export default function WebsiteTestingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Run a test"
+        title="New test"
         description="SiteIQ opens your website in a real browser, takes screenshots and lists what it finds."
       />
 
       {error && (
-        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -171,12 +172,10 @@ export default function WebsiteTestingPage() {
           />
         </Panel>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Test Runner */}
-          <Panel className="p-5 lg:col-span-7">
-            <h2 className="text-sm font-semibold">New test</h2>
+        <div className="max-w-3xl space-y-6">
+          <Panel className="p-5 sm:p-6">
             {adding && (
-              <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+              <div className="mt-4 rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
                 <AddWebsiteForm
                   onAdded={(website) => {
                     setWebsites((list) => [...list, website]);
@@ -218,7 +217,7 @@ export default function WebsiteTestingPage() {
                   <button
                     type="button"
                     onClick={() => setMode("auto")}
-                    className={`rounded-xl border p-3 text-left transition-colors ${
+                    className={`rounded-[4px] border p-3 text-left transition-colors ${
                       mode === "auto"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
@@ -232,7 +231,7 @@ export default function WebsiteTestingPage() {
                   <button
                     type="button"
                     onClick={() => setMode("nl")}
-                    className={`rounded-xl border p-3 text-left transition-colors ${
+                    className={`rounded-[4px] border p-3 text-left transition-colors ${
                       mode === "nl"
                         ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                         : "border-[var(--border)] bg-[var(--bg-subtle)]"
@@ -280,17 +279,17 @@ export default function WebsiteTestingPage() {
 
               <Button type="submit" disabled={submitting}>
                 <Play className="h-4 w-4" />
-                {submitting ? "Starting" : "Run test"}
+                {submitting ? "Starting" : "Start test"}
               </Button>
             </form>
           </Panel>
 
-          {/* Custom Test Suites Builder */}
-          <Panel className="p-5 lg:col-span-5">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <details className="border border-[var(--border)] p-5">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold">
               <ListChecks className="h-4 w-4 text-[var(--accent)]" />
-              Save tests to reuse
-            </h2>
+              Save a set of tests to reuse
+              <Plus className="ml-auto h-4 w-4 text-[var(--text-muted)]" />
+            </summary>
             <form onSubmit={handleCreateSuite} className="mt-4 space-y-3">
               <Input
                 required
@@ -298,7 +297,7 @@ export default function WebsiteTestingPage() {
                 onChange={(e) => setSuiteName(e.target.value)}
                 placeholder="Name of this set, such as Sign up flow"
               />
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
+              <div className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 space-y-2">
                 <Input
                   value={caseName}
                   onChange={(e) => setCaseName(e.target.value)}
@@ -353,7 +352,7 @@ export default function WebsiteTestingPage() {
                 Save set ({pendingCases.length})
               </Button>
             </form>
-          </Panel>
+          </details>
         </div>
       )}
 

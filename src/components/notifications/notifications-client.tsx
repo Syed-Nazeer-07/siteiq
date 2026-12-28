@@ -40,7 +40,7 @@ export function NotificationsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Notifications</h1>
+          <h1 className="display text-3xl">Alerts</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Alerts from downtime incidents, SSL thresholds, test regressions, and competitor updates.
           </p>
@@ -53,19 +53,12 @@ export function NotificationsClient({
         )}
       </div>
 
-      <Panel className="flex items-center justify-between px-4 py-3 text-xs">
-        <div className="flex items-center gap-2 text-[var(--text-muted)]">
-          <Mail className="h-4 w-4 text-[var(--accent)]" />
-          <span>
-            Email Delivery:{" "}
-            <strong className="text-[var(--text)]">
-              {emailConfigured
-                ? "Configured (SMTP / Resend active)"
-                : "In-App Only (Set RESEND_API_KEY or SMTP_* to enable email)"}
-            </strong>
-          </span>
-        </div>
-      </Panel>
+      {!emailConfigured && (
+        <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+          <Mail className="h-4 w-4 shrink-0" />
+          Alerts appear here only. Email delivery is not set up on this installation.
+        </p>
+      )}
 
       {notifications.length === 0 ? (
         <EmptyState

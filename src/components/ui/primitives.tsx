@@ -109,7 +109,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+        "inline-flex items-center rounded-[2px] border px-2 py-0.5 text-xs font-semibold",
         tone,
         className
       )}
@@ -129,7 +129,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-3xl border border-[var(--border)] bg-[var(--surface)]",
+        "rounded-[4px] border border-[var(--border)] bg-[var(--surface)]",
         className
       )}
     >
@@ -150,8 +150,8 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]">
+    <div className="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-6 py-12 text-center">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]">
         {icon}
       </div>
       <h3 className="text-sm font-medium text-[var(--text)]">{title}</h3>
@@ -183,7 +183,7 @@ export function Dialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl"
+        className="w-full max-w-lg rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-4">

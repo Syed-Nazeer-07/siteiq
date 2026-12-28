@@ -71,7 +71,7 @@ function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isAct
                 </div>
                 <p className="break-words text-sm text-[var(--text-muted)]">{first.description}</p>
                 {first.ai_fix && (
-                  <p className="rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-sm">
+                  <p className="rounded-[4px] bg-[var(--bg-subtle)] px-3 py-2 text-sm">
                     <span className="font-semibold">How to fix: </span>
                     {first.ai_fix}
                   </p>
@@ -183,14 +183,14 @@ export function LiveExecutionViewer({
 
   if (error) {
     return (
-      <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">
+      <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-4 text-sm text-[var(--danger)]">
         {error}
       </div>
     );
   }
 
   if (!data) {
-    return <div className="h-64 rounded-lg border border-[var(--border)] bg-[var(--surface)]" />;
+    return <div className="h-64 rounded-[4px] border border-[var(--border)] bg-[var(--surface)]" />;
   }
 
   const { run, steps, findings, screenshots } = data;
@@ -547,7 +547,7 @@ export function LiveExecutionViewer({
             {failureScreenshots.map((shot) => (
               <div
                 key={shot.id}
-                className="overflow-hidden rounded-xl border border-[var(--danger)]/30 bg-[var(--bg-subtle)]"
+                className="overflow-hidden rounded-[4px] border border-[var(--danger)]/30 bg-[var(--bg-subtle)]"
               >
                 <img
                   src={`/api/screenshots/${shot.id}`}

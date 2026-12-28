@@ -116,11 +116,13 @@ export function ProjectsClient({
   };
 
   const deleteWebsite = async (id: string) => {
+    if (!window.confirm("Delete this website? Its tests and results are deleted with it.")) return;
     await fetch(`/api/websites/${id}`, { method: "DELETE" });
     await reload();
   };
 
   const deleteProject = async (id: string) => {
+    if (!window.confirm("Delete this project and every website in it?")) return;
     await fetch(`/api/projects/${id}`, { method: "DELETE" });
     await reload();
   };
@@ -129,7 +131,7 @@ export function ProjectsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Websites</h1>
+          <h1 className="display text-3xl">Websites</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             The websites you are allowed to test, grouped into projects.
           </p>
@@ -153,7 +155,7 @@ export function ProjectsClient({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -184,17 +186,19 @@ export function ProjectsClient({
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setSiteProjectId(project.id);
-                        setSiteModal(true);
-                      }}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Website
-                    </Button>
+                    {projects.length > 1 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setSiteProjectId(project.id);
+                          setSiteModal(true);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add here
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"
@@ -239,7 +243,7 @@ export function ProjectsClient({
                         <div className="flex items-center gap-2">
                           <Button size="sm" onClick={() => runQuickAudit(site.id)}>
                             <Play className="h-3.5 w-3.5" />
-                            Run Audit
+                            Run test
                           </Button>
                           <Button
                             size="sm"
@@ -300,7 +304,7 @@ export function ProjectsClient({
       <Dialog
         open={siteModal}
         onClose={() => setSiteModal(false)}
-        title="Register Website"
+        title="Add website"
         description="Only public websites can be added. Form and sign-in tests need you to confirm you own the site."
       >
         <form onSubmit={createWebsite} className="space-y-4">
@@ -342,7 +346,7 @@ export function ProjectsClient({
             />
           </div>
 
-          <label className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
+          <label className="flex items-start gap-2 rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
             <input
               type="checkbox"
               checked={ownershipConfirmed && isAuthorized}
@@ -362,7 +366,7 @@ export function ProjectsClient({
           </label>
 
           {ownershipConfirmed && isAuthorized && (
-            <div className="grid gap-3 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-2">
+            <div className="grid gap-3 rounded-[4px] border border-[var(--border)] p-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-muted)]">
                   Test Login Email (optional)
@@ -391,7 +395,7 @@ export function ProjectsClient({
             <Button type="button" variant="secondary" onClick={() => setSiteModal(false)}>
               Cancel
             </Button>
-            <Button type="submit">Save Website</Button>
+            <Button type="submit">Add website</Button>
           </div>
         </form>
       </Dialog>

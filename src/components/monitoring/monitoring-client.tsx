@@ -105,6 +105,7 @@ export function MonitoringClient({
   };
 
   const deleteConfig = async (id: string) => {
+    if (!window.confirm("Delete this monitor and its history?")) return;
     await fetch(`/api/monitoring/${id}`, { method: "DELETE" });
     await reload();
   };
@@ -130,7 +131,7 @@ export function MonitoringClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Monitors</h1>
+          <h1 className="display text-3xl">Monitoring</h1>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Checks your site on a schedule for downtime, slow responses, certificate expiry and content changes.
           </p>
@@ -148,7 +149,7 @@ export function MonitoringClient({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
