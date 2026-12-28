@@ -1,147 +1,67 @@
-# SiteIQ — AI Website Intelligence & Automated Testing Platform
+<div align="center">
 
-**Know what breaks. Know what changes. Stay ahead.**
+# SiteIQ
 
-SiteIQ is a production-hardened SaaS platform that unifies Playwright browser-based automated testing, competitor intelligence with noise-filtered visual comparison, scheduled website monitoring, and evidence-backed reporting inside a tenant-isolated workspace architecture.
+**Test a website in Chromium and see the step where it broke.**
 
----
+[**Check one page**](https://siteiq-sigma.vercel.app/) · [Local setup](#local-setup) · [How tests run](#how-tests-run) · [Verification](#verification)
 
-## Product Overview
+</div>
 
-SiteIQ is built around real execution rather than simulated metrics or placeholder dashboards:
+A page can load successfully while its signup button does nothing. SiteIQ uses Playwright to exercise browser flows and capture screenshots, console errors and failed requests so you can investigate the failure.
 
-- **Automated Website Testing**: Crawls authorized websites in isolated Playwright browser contexts to detect broken links, non-navigable buttons, broken images, JavaScript console/page exceptions, failed network requests, multi-hop redirect chains, mobile/tablet/desktop layout overflow, WCAG accessibility issues, performance timings, and form/login validation behavior.
-- **Natural-Language & Custom Test Suites**: Compiles plain-English instructions (for example: *"Open my website, navigate to the pricing page, verify that the signup button works, and check whether the registration form validates invalid email addresses"*) into guarded, deterministic Playwright execution steps.
-- **Live run view**: a large browser stage showing a screenshot for each step (not video), with the page address and title, a pointer, click marker and element outline where the test actually clicked or typed, a step timeline, findings as they are found, and Pause / Resume / Stop. Updates arrive over Server-Sent Events. A panel follows active runs while you use the rest of the app; closing it does not stop the test. Stored test credentials are blacked out of screenshots.
-- **Competitor Intelligence**: Captures public competitor snapshots while respecting `robots.txt`, strips ephemeral noise (timestamps, relative time strings, tracking IDs, rotating ad labels), classifies meaningful updates (pricing, features, navigation, announcements, positioning, redesigns, tech stack), renders a structured **Pricing Tier Matrix**, computes **screenshot visual delta percentages**, and provides both a **synchronized Before / After Overlay Slider** and **Side-by-Side** comparison view.
-- **Persistent Website Monitoring & Visualization**: Executes scheduled checks for HTTP availability, response latency regressions (`LatencyBarChart`), TLS/SSL certificate expiration (`node:tls`), normalized content changes, competitor updates, and test suite regressions with retry policies and notifications.
-- **Interactive Analytics & Evidence-Backed Reporting**: Hydrates workspace routes directly via Next.js Server Components with deterministic UTC formatting (`src/lib/format-date.ts`), interactive **TrendLineChart** / **LatencyBarChart** visualizations, multi-period **Report Period Comparison** delta tables, and real PDF (`pdf-lib`) + formula-safe CSV exports referencing exact finding/snapshot IDs.
-- **Enterprise Auth & Distributed Controls**: Supports dual-mode local scrypt/HMAC or Supabase Auth with Google OAuth PKCE (`/auth/callback`), mandatory production secret validation (`src/lib/security/env.ts`), 3-tier distributed rate limiting (`src/lib/security/rate-limit.ts`), and concurrent lease-managed browser workers (`worker/index.ts`).
+![SiteIQ showing a browser test and the captured step](docs/screenshots/live-execution.png)
 
----
+## Try it
 
-## Application Screenshots
+Use a public website you own or have permission to test. Keep private links, credentials and personal data out of the public checker.
 
-### Marketing Landing Page (Light & Dark Themes)
+| Goal | Where to start | Result |
+| --- | --- | --- |
+| Check one page without an account | Enter its URL on the [homepage](https://siteiq-sigma.vercel.app/) and select **Check my site** | A static page check that samples up to 12 links. It does not execute JavaScript. |
+| Reproduce a bug | Sign in and start a browser test or define a series of steps | A screenshot for each step, with the URL and interaction markers. Playback uses still images. |
+| Track changes | Save a baseline and compare a later snapshot | Review content and screenshot differences side by side. |
+| Monitor a release | Schedule checks for availability, latency or changes | Inspect trends and export findings as PDF or CSV. |
 
-![SiteIQ Landing Page Light](docs/screenshots/landing-light.png)
+<details>
+<summary>View the dashboard, comparisons and reports</summary>
 
-![SiteIQ Landing Page Dark](docs/screenshots/landing-dark.png)
+| Test dashboard | Monitoring |
+| --- | --- |
+| ![SiteIQ dashboard](docs/screenshots/dashboard-overview.png) | ![Website monitoring](docs/screenshots/monitoring-view.png) |
+| **Before and after** | **Report history** |
+| ![Page comparison](docs/screenshots/competitor-diff.png) | ![Report comparison](docs/screenshots/reports-compare.png) |
 
-### Home: paste an address, run a test
+</details>
 
-![SiteIQ home screen](docs/screenshots/dashboard-overview.png)
+## Local setup
 
-![SiteIQ home screen at 2560px](docs/screenshots/overview-2k.png)
-
-![SiteIQ home screen on a phone](docs/screenshots/mobile-dashboard.png)
-
-### Live Screenshot Execution & Website Monitoring
-
-![SiteIQ Live Execution Monitor](docs/screenshots/live-execution.png)
-
-![SiteIQ Website Monitoring](docs/screenshots/monitoring-view.png)
-
-### Competitor Comparison & Evidence-Backed Reporting
-
-![SiteIQ Competitor Comparison](docs/screenshots/competitor-diff.png)
-
-![SiteIQ Reports View](docs/screenshots/reports-view.png)
-
-![SiteIQ Report Period Comparison](docs/screenshots/reports-compare.png)
-
----
-
-## Architecture Diagram
-
-```mermaid
-flowchart TB
-    User["User / Browser (Next.js App Router SSR + Client Hydration)"] -->|"HTTPS + Signed Session / Supabase PKCE"| API["Next.js Server & API Routes"]
-    API -->|"3-Tier Rate Limiter (Upstash -> DB -> Memory)"| RL["Rate Limit Guard (429 + Retry-After)"]
-    API -->|"Auth & RBAC Guard"| Auth["Auth Layer (scrypt + HMAC / Supabase Auth + Google OAuth)"]
-    API -->|"Tenant-Scoped Queries + Batch Lookups"| DB["Database Adapter (SQLite WAL / Supabase Postgres RLS)"]
-    API -->|"SSE, checked every 500ms (/api/runs/[id]/stream)"| User
-
-    Worker["Concurrent Worker Pool (worker/index.ts)"] -->|"FOR UPDATE SKIP LOCKED / Lease Claim + 15s Renew"| DB
-    Worker -->|"Stale Lease Crash Recovery + Retry Budget"| DB
-    Worker -->|"Provider Interface + AbortController Timeout"| Browser["Playwright Browser Provider (Isolated Contexts)"]
-    Browser -->|"SSRF Route Interceptor + Action Guard"| Target["Authorized Websites & Public Competitors"]
-    Browser -->|"PNG & Fast JPEG Screenshots"| Storage["Artifact Storage (Local FS / Private Supabase Bucket)"]
-    Worker -->|"Untrusted Content Sanitizer"| AI["AI Provider (Gemini / OpenAI / Ollama / Deterministic)"]
-    Worker -->|"HTTP / TLS Checks"| Alerts["Notifier (In-App + Optional SMTP / Resend)"]
-```
-
----
-
-## Technology Stack
-
-- **Frontend**: Next.js 16 (App Router + Server Component initial hydration), React 19, TypeScript (strict), Tailwind CSS v4, Lucide Icons, Archivo & JetBrains Mono fonts
-- **Backend & Persistence**: Next.js Route Handlers (REST + SSE), Zod validation, SQLite (`node:sqlite` in WAL mode) for zero-config local execution, Supabase PostgreSQL + Row-Level Security + atomic `rate_limits` / `FOR UPDATE SKIP LOCKED` job RPCs + Private Supabase Storage for cloud persistence
-- **Rate Limiting**: 3-tier `checkRateLimit` (`UPSTASH_REDIS_REST_*` -> Postgres `check_rate_limit` / SQLite `rate_limits` -> single-node fallback) with RFC `Retry-After` response headers
-- **Browser Automation**: Playwright (`BrowserExecutionProvider` abstraction, concurrent multi-job pool, lease heartbeat & recovery, per-run hard timeout abort, optional TinyFish adapter)
-- **AI Intelligence**: Provider-independent adapter supporting Gemini REST, OpenAI-compatible APIs, local Ollama, and a zero-dependency Deterministic Evidence Analyzer
-- **Reporting & Diffing**: `pdf-lib` PDF generation, RFC 4180 formula-safe CSV export, `diff` line comparison, pricing matrix extraction, and screenshot byte-delta analysis
-- **Testing & CI**: Vitest unit/security/engine suite, controlled local HTTP fixture server (`/site-a`, `/site-a/slow-hang`, `/competitor`), Playwright end-to-end verification, GitHub Actions CI
-
----
-
-## Local Setup Instructions
-
-### Prerequisites
-
-- Node.js 22+ or 24+ (Node 24 recommended for built-in `node:sqlite`)
-- npm 10+
-- Playwright Chromium browser binaries (`npx playwright install chromium`)
-
-### 1. Install Dependencies
+Use Node.js 24 and npm. Local development uses SQLite and stores screenshots in `data/storage/`. You can start without a Supabase project or an AI provider.
 
 ```bash
 git clone https://github.com/Syed-Nazeer-07/siteiq.git
 cd siteiq
 npm install
 npx playwright install chromium
-```
-
-### 2. Configure Environment
-
-Copy `.env.example` to `.env.local` and supply production secrets when targeting cloud environments:
-
-```bash
-cp .env.example .env.local
-```
-
-SiteIQ starts in **local-first mode** automatically when Supabase keys are omitted, persisting data in `data/siteiq.db`, screenshots in `data/storage/`, and auto-generated cryptographic development secrets in `data/.local-secrets.json`. In `NODE_ENV=production`, `src/lib/security/env.ts` rejects missing, placeholder, or `<32`-character secrets and fails securely at startup.
-
-### 3. Build or Start Development Server & Worker
-
-Run the web application and the standalone browser worker in separate terminals:
-
-Terminal 1 (Web Application):
-```bash
 npm run dev
 ```
 
-Terminal 2 (Concurrent Playwright Worker):
-```bash
-npm run worker
-```
+Open [localhost:3000](http://localhost:3000). For full browser tests, create a local account at [/auth](http://localhost:3000/auth). If Chromium is missing, run the install command in the same environment as the process that runs the browser.
 
-Open `http://localhost:3000`, create an account at `/auth`, then paste a website address on the home screen to run a live test. The website is named from its page.
+## How tests run
 
----
+The [queue runner](src/lib/jobs/drain.ts) runs inside the web app by default. To move long jobs to a dedicated process, copy [`.env.example`](.env.example) to `.env.local`, set `SITEIQ_EXECUTION=worker`, restart the web app and run `npm run worker` in another terminal. Both processes need the same database, storage and secrets.
 
-## How Tests Run
+- **Inline mode** suits a first run. Long browser sessions can hit a hosting provider’s time or memory limits.
+- **Worker mode** needs a running worker to claim queued jobs. If a test stays queued, check the execution mode and worker logs first.
+- **Scheduled checks** need a trigger when the app is idle. Configure `CRON_SECRET` for `/api/cron/tick` or configure the scheduled worker in GitHub Actions.
 
-Tests, competitor snapshots and "run now" monitor checks execute inside the web app, so no separate
-worker is needed. The landing page also has an account-free check of a single page (`/api/quick-check`).
+## Architecture
 
-- Scheduled monitors run when something else is queued, from the daily Vercel cron at
-  `/api/cron/tick` (needs `CRON_SECRET`), or from the GitHub Actions workflow (needs Supabase secrets).
-- To use a standalone worker instead, set `SITEIQ_EXECUTION=worker` and run `npm run worker`.
-- Every outgoing request, including browser traffic and redirects, is checked when the connection is
-  made, and private addresses are refused.
+The Next.js app accepts test requests and displays progress. Playwright runs browser steps, while SQLite or PostgreSQL stores jobs and results. A local directory or private Supabase bucket holds screenshots. Optional AI providers can summarise the collected evidence.
 
-The sections below that describe the worker apply to `SITEIQ_EXECUTION=worker`.
+<details>
+<summary>Configuration, database migrations and deployment</summary>
 
 ## Environment Variables
 
@@ -168,6 +88,7 @@ The sections below that describe the worker apply to `SITEIQ_EXECUTION=worker`.
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | Optional | `http://127.0.0.1:11434` | Local Ollama endpoint and model |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Optional | — | Resend transactional email configuration |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Optional | — | Standard SMTP email alerting |
+| `SITEIQ_EXECUTION` | No | `inline` | Set to `worker` to process jobs separately |
 | `SITEIQ_WORKER_POLL_MS` | No | `1500` | Worker queue polling interval in milliseconds |
 | `SITEIQ_RUN_TIMEOUT_MS` | No | `240000` | Hard per-run execution timeout in milliseconds |
 | `SITEIQ_MAX_CONCURRENT_JOBS` | No | `2` | Maximum concurrent Playwright runs per worker instance |
@@ -204,7 +125,7 @@ The button appears only when Supabase reports the provider as enabled (checked e
 3. In Supabase, open **Authentication -> Sign In / Providers -> Google**, enable it and paste the client ID and secret.
 4. In **Authentication -> URL Configuration**, set the Site URL to your app's address and add `<app url>/auth/callback` and `<app url>/auth?mode=reset` to Redirect URLs.
 
-Email sign-ups are not verified. When someone first signs in with Google to an address that already has a password, SiteIQ retires that password and ends its other sessions, so a stranger who registered the address first loses access.
+Review the email verification settings for your Supabase project before enabling sign-ups.
 
 #### Password reset email
 
@@ -216,73 +137,17 @@ Supabase's built-in mail service only delivers to members of your Supabase organ
 
 ---
 
-## Hybrid Free Browser Worker Setup & Cloud Hosting Evaluation
+## Deployment
 
-Long-running Playwright sessions execute inside `worker/index.ts` rather than serverless API routes so execution never hits serverless duration or memory limits.
+Set the production URL, session secret and credential encryption key on the server. Use independent random values of at least 32 characters for the two secrets. Configure durable storage before deploying to an ephemeral filesystem. Keep service-role keys on the server.
 
-### Free-Tier Cloud Container Evaluation
+For a dedicated worker, see [worker/index.ts](worker/index.ts). Run `npx tsx worker/index.ts --once` for a single drain pass, or `npm run worker` for a continuous process. A scheduled run picks up queued work periodically and can leave jobs waiting between runs.
 
-Researching 2025–2026 free-tier Docker hosts shows that standard PaaS free tiers cannot run continuous headless Chromium workers reliably:
+</details>
 
-| Platform | Free Tier Specs & Limits | Viability for Persistent Chromium |
-| --- | --- | --- |
-| **Render** | 512 MB RAM / 0.1 vCPU; spins down after 15 min idle | Unsuitable (OOM crashes running Playwright + idles out queue polling) |
-| **Koyeb** | 512 MB RAM / 0.1 vCPU; sleeps after 1 hr inactivity | Unsuitable (512 MB RAM too constrained + cold-start latency) |
-| **Fly.io** | Metered credit ($1 without card / $5/mo with card); per-second billing | Partial only (continuous 1 GB RAM machine exceeds $5/mo credit) |
-| **Hugging Face Spaces** | 16 GB / 2 vCPU; Docker Spaces now gated behind PRO ($9/mo) & sleep when idle | Unsuitable for always-on backend queue workers |
+## Testing boundaries
 
-### Sustainable Zero-Cost Hybrid Architecture
-
-Because headless Chromium runs safely with >= 2 GB RAM, SiteIQ ships two $0 execution paths that both talk directly to the cloud Supabase database and private Storage bucket:
-
-1. **Cloud-Connected Local Worker (`npm run worker`)**: Automatically loads `.env.local` on startup and claims queued test runs and competitor snapshots from remote Supabase PostgreSQL (`FOR UPDATE SKIP LOCKED`), streaming screenshots back into private Supabase Storage (`siteiq-artifacts`) for instant live browser execution from anywhere without paid cloud VMs.
-2. **Scheduled GitHub Actions Drain (`.github/workflows/worker-drain.yml`)**: Runs every 30 minutes (`workflow_dispatch` + `cron: "*/30 * * * *"`) on GitHub's free `ubuntu-latest` (7 GB RAM) runner executing `npx tsx worker/index.ts --once` (exits cleanly once the queue is empty). Configure your Supabase keys in GitHub Actions Secrets to activate unattended background draining.
-
-### Running & Reliability Features
-
-```bash
-npm run worker          # Persistent cloud/local worker loop
-npx tsx worker/index.ts --once   # Single drain pass (used by GitHub Actions)
-```
-
-- **Bounded Concurrency**: Executes up to `SITEIQ_MAX_CONCURRENT_JOBS` jobs concurrently inside isolated browser contexts.
-- **Lease Renewal & Crash Recovery**: Renews job leases every 15s while running/paused (`renewRunLease`) and sweeps expired worker leases (`recoverStaleRuns`) to automatically re-queue interrupted runs up to `max_retries` or mark them failed when retries are exhausted.
-- **Hard Execution Timeouts**: Enforces per-run `timeout_ms` (default `SITEIQ_RUN_TIMEOUT_MS`) using `AbortController` so hanging pages cannot stall the worker queue or falsely complete after abort.
-
-### Optional Container Manifests
-
-If using a low-cost dedicated VPS or container host, deploy `Dockerfile.worker` (`render.yaml` / `fly.toml` included):
-
-```bash
-docker build -f Dockerfile.worker -t siteiq-worker .
-docker run --env-file .env siteiq-worker
-```
-
-### TinyFish Evaluation
-
-SiteIQ implements a provider-independent `BrowserExecutionProvider` interface (`src/lib/browser/provider.ts`) with an optional `TinyFishBrowserProvider` adapter (`src/lib/browser/tinyfish-provider.ts`).
-
-- **Decision**: Playwright remains the default engine (`SITEIQ_BROWSER_PROVIDER=playwright`) because it runs zero-cost in local or GitHub Actions containers and provides direct CDP console/network interception, bounding-box cursor tracking, and computed CSS WCAG contrast evaluation. TinyFish remains pluggable behind the provider interface.
-
----
-
-## Deployment Instructions
-
-1. **Database & Storage (Live Provisioned)**: Provision Supabase PostgreSQL (`yueizoxkeifaibewtrjq` in `ap-south-1`), apply `0001` to `0004`, and verify with `npx tsx scripts/setup-supabase.ts`.
-2. **Frontend & API (`vercel.json`)**: Link `Syed-Nazeer-07/siteiq` on Vercel (`vercel login` -> `vercel --prod`), configuring `NEXT_PUBLIC_APP_URL`, 32+ character `SESSION_SECRET` and `CREDENTIALS_ENCRYPTION_KEY`, Supabase keys, and optional `UPSTASH_REDIS_REST_*` / AI / email keys in Vercel Environment Variables.
-3. **Browser Worker**: Run the cloud-bridge local worker (`npm run worker`) for real-time live runs and add GitHub Actions repository secrets (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `CREDENTIALS_ENCRYPTION_KEY`) to enable `.github/workflows/worker-drain.yml` for zero-cost background queue draining.
-
----
-
-## Security Considerations
-
-- **Hardened Secret Management**: `src/lib/security/env.ts` forbids hardcoded fallback secrets and enforces 32+ character `SESSION_SECRET` and `CREDENTIALS_ENCRYPTION_KEY` in `NODE_ENV=production`.
-- **Distributed Rate Limiting**: Critical auth, run trigger, snapshot, and monitor routes enforce `checkRateLimit` (Upstash Redis -> atomic DB RPC/table -> memory fallback) and emit HTTP `429` with `Retry-After` headers.
-- **Server-Side Authorization, PKCE OAuth & Tenant Isolation**: Every workspace-scoped API route and SSR page validates session authentication and `workspace_members` role hierarchy (`viewer < member < admin < owner`), backed by RLS across all 20 tenant tables plus `users`, `rate_limits`, and `worker_heartbeats`. Google OAuth uses cookie-stored PKCE verifiers (`siteiq_pkce`) exchanged in `/auth/callback`, alongside HttpOnly `siteiq_refresh` renewal.
-- **SSRF & Redirect Protection**: `src/lib/security/url-validator.ts` restricts schemes to `http`/`https`, rejects embedded URL credentials, blocks loopback, private, link-local, and cloud metadata IPv4/IPv6 ranges, and resolves DNS prior to connection. Playwright contexts enforce `context.route("**/*", ...)` validation on every sub-request and HTTP redirect.
-- **Responsible Automation & Prompt Defense**: `src/lib/security/action-guard.ts` blocks destructive actions (checkouts, deletions, outbound messaging) and halts without bypass on CAPTCHA challenges. Website credentials are encrypted with AES-256-GCM and redacted from logs; untrusted webpage text is sanitized before AI inspection; CSV exports neutralize spreadsheet formula prefixes.
-
----
+Use a staging site with test accounts for state-changing flows. SiteIQ limits outbound destinations and checks redirects. Keep `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS` unset outside isolated test fixtures. Treat screenshots and exported reports as potentially sensitive.
 
 ## Verification
 
@@ -295,13 +160,13 @@ npm test
 npm run build
 ```
 
-Run the 15-part local E2E verification suite (isolated from `.env.local` via `SITEIQ_FORCE_LOCAL_DB=1`):
+Run the local E2E verification suite (isolated from `.env.local` via `SITEIQ_FORCE_LOCAL_DB=1`):
 
 ```bash
 npx tsx tests/e2e/verify-all.ts
 ```
 
-Run the 8-part Cloud Supabase + Ollama AI verification suite against live Supabase PostgreSQL, Supabase Auth, Postgres RLS, Private `siteiq-artifacts` Storage, Postgres `check_rate_limit`, concurrent Playwright worker (`--once` drain), and Ollama `qwen2.5:3b`:
+Run the cloud Supabase + Ollama AI verification suite only against a dedicated test Supabase PostgreSQL, Supabase Auth, Postgres RLS, Private `siteiq-artifacts` Storage, Postgres `check_rate_limit`, concurrent Playwright worker (`--once` drain), and Ollama `qwen2.5:3b`:
 
 ```bash
 npx tsx tests/e2e/verify-cloud.ts
@@ -309,22 +174,4 @@ npx tsx tests/e2e/verify-cloud.ts
 
 ---
 
-## Known Limitations & Required External Setup
-
-- **Sign-in settings live outside the repository**: Google sign-in needs the provider enabled in Supabase, and password reset emails need custom SMTP (see the setup sections above). Until then the Google button is hidden.
-- **Email addresses are not verified at sign-up.** Anyone can register an address they do not own; linking Google to such an account resets its password and signs out its other sessions.
-- **Not verified here**: the cloud suite (`tests/e2e/verify-cloud.ts`), real Google sign-in, real reset emails and an x64 machine.
-- **Transitional Local Worker Model**: Because free cloud PaaS tiers (`512 MB` RAM) cannot sustain headless Chromium reliably, 24/7 sub-minute queue execution uses the cloud-connected local worker (`npm run worker`), complemented by GitHub Actions scheduled queue drains every 30 minutes.
-- **Live run view is not video**: it shows one screenshot per step, sent over Server-Sent Events. The pointer marks where the browser clicked or typed; its movement between two positions is drawn by the app.
-- **Test-Only Loopback Opt-In**: Local fixture verification enables `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS=127.0.0.1` strictly inside test runner scripts; this variable must remain unset in production.
-
----
-
-## Development Roadmap
-
-- **Phase 1 — Foundation**: Repository setup, 20-table schema + RLS, dual SQLite/Supabase adapter, auth, design system, landing page, workspace shell.
-- **Phase 2 — Functional Testing Engine**: Playwright worker, SSRF & redirect protection, page crawl, broken links/images, JS/network errors, responsive & WCAG checks, screenshot storage.
-- **Phase 3 — Competitor Intelligence**: `robots.txt` verification, page extraction, noise normalization, categorized diffing, pricing matrix, screenshot delta & synchronized overlay comparison, evidence-backed AI summaries.
-- **Phase 4 — Monitoring & Reporting**: Scheduled uptime/HTTP/TLS/content/performance/regression checks, notification center, interactive charts, period comparison, PDF & CSV exports.
-- **Phase 5 — Advanced Capabilities**: Natural-language test compiler, custom multi-step test suites, SSE live execution controls (Pause/Resume/Stop), run-to-run regression diffs.
-- **Phase 6 — Production Hardening & Cloud Integration**: Hardened secret enforcement, 3-tier distributed rate limiting, Migrations `0002`–`0003`, concurrent worker leases/crash recovery/timeouts, hybrid `--once` + GitHub Actions drain worker, Google OAuth PKCE `/auth/callback`, Server Component SSR hydration, 10 unit + 15 local E2E + 8 cloud Supabase & Ollama E2E checks, multi-viewport audit, and CI workflow.
+[Report a reproducible issue](https://github.com/Syed-Nazeer-07/siteiq/issues/new) with the browser version, execution mode, expected result and failing step. Redact tokens, cookies and account details.
