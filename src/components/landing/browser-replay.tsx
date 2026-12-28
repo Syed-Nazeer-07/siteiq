@@ -8,14 +8,14 @@ const STEPS = [
   {
     title: "Check links and images",
     note: "Follows every link it finds",
-    box: { left: 55.4, top: 1.4, width: 25, height: 5.8 },
-    cursor: { x: 59, y: 4.6 },
+    box: { left: 30.8, top: 5.7, width: 35.4, height: 4.8 },
+    cursor: { x: 40, y: 8.1 },
   },
   {
-    title: "Click “Download for Windows”",
+    title: "Click “Create free account”",
     note: "Acts the way a visitor would",
-    box: { left: 3.7, top: 50, width: 18.8, height: 6.8 },
-    cursor: { x: 14, y: 53.8 },
+    box: { left: 33.8, top: 52.1, width: 15.1, height: 6.8 },
+    cursor: { x: 44, y: 55.6 },
   },
   { title: "Check three layouts", note: "Desktop, tablet and phone", box: null, cursor: null },
 ] as const;
@@ -63,7 +63,7 @@ export function BrowserReplay() {
     <div ref={root}>
       <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,832fr)_minmax(0,272fr)_minmax(0,148fr)] sm:gap-6">
         <figure className={`${device} ${layouts ? "opacity-80" : ""}`}>
-          <div className="relative aspect-[1440/900] overflow-hidden bg-[#0b0b0b]">
+          <div className="relative aspect-[1440/900] overflow-hidden bg-white">
             <img
               src="/landing/desktop.webp"
               width={1440}
@@ -82,7 +82,7 @@ export function BrowserReplay() {
             {current.box && (
               <span
                 aria-hidden="true"
-                className="enter absolute rounded-full border-[3px] border-[#ffcc33] shadow-[0_0_0_2px_white]"
+                className="enter absolute rounded-full border-[3px] border-[#e8602c] shadow-[0_0_0_2px_white]"
                 style={{
                   left: `${current.box.left}%`,
                   top: `${current.box.top}%`,
@@ -101,7 +101,7 @@ export function BrowserReplay() {
               }}
             >
               {step === 2 && (
-                <span key="ripple" className="ripple absolute -left-5 -top-5 h-10 w-10 rounded-full border-2 border-white" />
+                <span key="ripple" className="ripple absolute -left-5 -top-5 h-10 w-10 rounded-full border-2 border-[#e8602c]" />
               )}
               <svg viewBox="0 0 24 24" className="relative h-5 w-5 drop-shadow-[0_2px_4px_rgb(0_0_0/0.6)] sm:h-9 sm:w-9">
                 <path d="M3 2l7.5 19 2.4-7.6L20.5 11z" fill="#e8602c" stroke="white" strokeWidth="1.8" strokeLinejoin="round" />

@@ -82,7 +82,7 @@ function Sheet({ result, isExample }: { result: QuickCheckResult; isExample: boo
         </p>
         <div className="min-w-0 flex-1 basis-48">
           {isExample && <p className="text-sm text-[var(--text-subtle)]">Example result, out of 100</p>}
-          <h2 className="break-all text-xl font-extrabold sm:text-2xl">{host}</h2>
+          <h2 className="text-xl font-extrabold [overflow-wrap:anywhere]">{host}</h2>
           <p className="text-[var(--text-muted)]">{summary(result.items)}</p>
           <p className="text-[var(--text-muted)]">First response in {result.ms} ms.</p>
         </div>
