@@ -70,7 +70,7 @@ function Waiting({ host }: { host: string }) {
   );
 }
 
-function Sheet({ result, isExample }: { result: QuickCheckResult; isExample: boolean }) {
+export function Sheet({ result, isExample }: { result: QuickCheckResult; isExample: boolean }) {
   const shown = useCountUp(result.score);
   const host = result.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   return (
