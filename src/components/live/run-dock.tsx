@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { AppLink } from "@/components/ui/app-link";
 import { StatusBadge } from "@/components/ui/primitives";
 import { isActiveRun, type DockRun } from "@/lib/runs";
 import { useStoredFlag } from "@/lib/use-stored-flag";
@@ -34,6 +34,8 @@ export function RunDock() {
   const [hidden, setHidden] = useState<string[]>([]);
   const [minimized, setMinimized] = useStoredFlag("siteiq_dock_minimized");
   const inFlight = useRef(false);
+  const router = useRouter();
+  const lastSeen = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (inFlight.current) return;
@@ -49,12 +51,16 @@ export function RunDock() {
       writeIds("siteiq_tracked_runs", [...new Set([...tracked, ...seen])]);
       setHidden(dismissed);
       setRuns(next);
+      // A test started or moved on, so pages fetched earlier are out of date.
+      const state = next.map((r) => `${r.id}:${r.status}`).sort().join();
+      if (lastSeen.current !== null && lastSeen.current !== state) router.refresh();
+      lastSeen.current = state;
     } catch {
       // Offline for a moment; the next poll tries again.
     } finally {
       inFlight.current = false;
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     const first = setTimeout(refresh, 0);
@@ -121,18 +127,18 @@ export function RunDock() {
                   </button>
                 </div>
                 {run.screenshotId && (
-                  <Link href={`/app/live/${run.id}`} className="block border border-[var(--border)]">
+                  <AppLink href={`/app/live/${run.id}`} className="block border border-[var(--border)]">
                     <img
                       src={`/api/screenshots/${run.screenshotId}`}
                       alt={`Latest screenshot of ${host(run.url)}`}
                       className="max-h-40 w-full object-cover object-top"
                     />
-                  </Link>
+                  </AppLink>
                 )}
                 <p className="truncate text-xs text-[var(--text-muted)]">{active ? run.action : `${run.issues} ${run.issues === 1 ? "issue" : "issues"} to fix`}</p>
-                <Link href={`/app/live/${run.id}`} className="block text-sm font-bold text-[var(--accent)] hover:underline">
+                <AppLink href={`/app/live/${run.id}`} className="block text-sm font-bold text-[var(--accent)] hover:underline">
                   {active ? "Watch the test" : "See the results"}
-                </Link>
+                </AppLink>
               </li>
             );
           })}

@@ -1,5 +1,6 @@
 "use client";
 
+import { apiWrite } from "@/lib/api-write";
 import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import React, { useEffect, useRef, useState } from "react";
@@ -134,7 +135,7 @@ export function CompetitorsClient({
   const addCompetitor = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/competitors", {
+    const res = await apiWrite("/api/competitors", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, url, industry, respectRobotsTxt: true }),
@@ -153,7 +154,7 @@ export function CompetitorsClient({
 
   const captureSnapshot = async (id: string) => {
     setError(null);
-    const res = await fetch(`/api/competitors/${id}/snapshot`, { method: "POST" });
+    const res = await apiWrite(`/api/competitors/${id}/snapshot`, { method: "POST" });
     if (!res.ok) {
       const data = (await res.json()) as { error?: string };
       setError(data.error ?? "Could not queue snapshot");
@@ -166,7 +167,7 @@ export function CompetitorsClient({
 
   const deleteCompetitor = async (id: string) => {
     if (!window.confirm("Delete this competitor and its snapshots?")) return;
-    await fetch(`/api/competitors/${id}`, { method: "DELETE" });
+    await apiWrite(`/api/competitors/${id}`, { method: "DELETE" });
     setSelectedId("");
     await reloadAll("");
   };

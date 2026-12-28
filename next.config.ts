@@ -4,9 +4,20 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["playwright", "playwright-core", "@sparticuz/chromium", "nodemailer"],
   // The serverless browser binary and Playwright's data files are read at run time,
-  // so tracing must be told about them.
-  outputFileTracingIncludes: {
-    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**", "./node_modules/playwright-core/**/*"],
+  // so tracing must be told about them. They are about 90 MB, so only routes that can
+  // start a browser get them: a new route that runs queued work has to be added here.
+  outputFileTracingIncludes: Object.fromEntries(
+    [
+      "/api/runs", // and everything under it
+      "/api/competitors/*/snapshot",
+      "/api/monitoring/*/run",
+      "/api/cron/tick",
+    ].map((route) => [route, ["./node_modules/@sparticuz/chromium/bin/**", "./node_modules/playwright-core/**/*"]])
+  ),
+  // A page fetched in the last half minute is shown again without asking the server.
+  // Anything this browser changes drops it sooner (see lib/api-write.ts).
+  experimental: {
+    staleTimes: { dynamic: 30, static: 30 },
   },
   outputFileTracingRoot: path.resolve(__dirname),
   poweredByHeader: false,

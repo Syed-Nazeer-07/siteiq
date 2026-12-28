@@ -1,9 +1,9 @@
 "use client";
 
+import { AppLink } from "@/components/ui/app-link";
 import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
-import Link from "next/link";
 import { GitCompare } from "lucide-react";
 import { TrendLineChart, type ChartPoint } from "@/components/charts/interactive-charts";
 import { Button, EmptyState, Panel, Select, StatusBadge } from "@/components/ui/primitives";
@@ -211,12 +211,12 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                     {formatUtcDateTime(run.created_at)}
                   </td>
                   <td className="px-3 py-3 sm:px-4 text-right">
-                    <Link
+                    <AppLink
                       href={`/app/live/${run.id}`}
                       className="font-medium text-[var(--accent)] hover:underline"
                     >
                       Open
-                    </Link>
+                    </AppLink>
                   </td>
                 </tr>
               ))}

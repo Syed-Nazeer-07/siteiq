@@ -751,6 +751,27 @@ async function main() {
         }
       }
 
+      // Visited pages are kept for a short while. A change made here must still show up.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${BASE_URL}/app/reports`, { waitUntil: "networkidle" });
+      await page.evaluate(() => ((window as unknown as { sameDocument: boolean }).sameDocument = true));
+      const go = async (name: "Websites" | "Reports") => {
+        await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+        await page.getByRole("heading", { level: 1, name }).waitFor();
+      };
+      await go("Websites");
+      await go("Reports");
+      await go("Websites");
+      await page.getByRole("button", { name: "New project" }).click();
+      await page.getByPlaceholder("Core SaaS App").fill("Freshness check");
+      await page.locator("form").filter({ has: page.getByPlaceholder("Core SaaS App") }).locator("button[type='submit']").click();
+      // Leave at once, as a quick hand would, then come back to the page that was kept.
+      await page.getByRole("heading", { name: "Freshness check" }).waitFor();
+      await go("Reports");
+      await go("Websites");
+      await page.getByRole("heading", { name: "Freshness check" }).waitFor({ timeout: 5_000 });
+      assert.ok(await page.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument), "navigation reloaded the page");
+
       assert.equal(uiErrors.length, 0, `UI console/page errors: ${uiErrors.join(" | ")}`);
       console.log(
         "PASS 14-15/15: Zero console errors, zero overflow across 390px/1280px/1440px/2560px, and 9 screenshots captured"

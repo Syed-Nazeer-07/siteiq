@@ -25,7 +25,8 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": shot.mime_type || "image/png",
-      "Cache-Control": "private, max-age=86400, immutable",
+      // A screenshot never changes once taken.
+      "Cache-Control": "private, max-age=2592000, immutable",
     },
   });
 }

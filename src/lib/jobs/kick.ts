@@ -1,5 +1,6 @@
 import { after } from "next/server";
-import { drainQueue, runsInline } from "./drain";
+import { drainQueue } from "./drain";
+import { runsInline } from "./mode";
 
 /** Starts queued work once the response has been sent. */
 export function kickQueue(): void {

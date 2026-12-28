@@ -1,8 +1,9 @@
 "use client";
 
+import { apiWrite } from "@/lib/api-write";
+import { AppLink } from "@/components/ui/app-link";
 import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
-import Link from "next/link";
 import React, { useState } from "react";
 import { Play, Plus, Trash2 } from "lucide-react";
 import { LatencyBarChart, type ChartPoint } from "@/components/charts/interactive-charts";
@@ -62,7 +63,7 @@ export function MonitoringClient({
   const createMonitor = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/monitoring", {
+    const res = await apiWrite("/api/monitoring", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -87,7 +88,7 @@ export function MonitoringClient({
     setRunningId(id);
     setError(null);
     try {
-      const res = await fetch(`/api/monitoring/${id}/run`, { method: "POST" });
+      const res = await apiWrite(`/api/monitoring/${id}/run`, { method: "POST" });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
         setError(data.error ?? "Check failed");
@@ -99,7 +100,7 @@ export function MonitoringClient({
   };
 
   const toggleEnabled = async (cfg: MonitoringConfigRecord) => {
-    await fetch(`/api/monitoring/${cfg.id}`, {
+    await apiWrite(`/api/monitoring/${cfg.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: !cfg.enabled }),
@@ -109,7 +110,7 @@ export function MonitoringClient({
 
   const deleteConfig = async (id: string) => {
     if (!window.confirm("Delete this monitor and its history?")) return;
-    await fetch(`/api/monitoring/${id}`, { method: "DELETE" });
+    await apiWrite(`/api/monitoring/${id}`, { method: "DELETE" });
     await reload();
   };
 
@@ -170,9 +171,9 @@ export function MonitoringClient({
           }
           action={
             websites.length === 0 && competitors.length === 0 ? (
-              <Link href="/app" className="font-medium text-[var(--accent)] underline">
+              <AppLink href="/app" className="font-medium text-[var(--accent)] underline">
                 Add a website
-              </Link>
+              </AppLink>
             ) : (
               <Button
               onClick={() => {

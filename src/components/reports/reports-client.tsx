@@ -1,5 +1,6 @@
 "use client";
 
+import { apiWrite } from "@/lib/api-write";
 import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
 import { Download, GitCompare, Plus } from "lucide-react";
@@ -54,7 +55,7 @@ export function ReportsClient({ initialReports }: { initialReports: ReportRecord
     e.preventDefault();
     setGenerating(true);
     try {
-      const res = await fetch("/api/reports", {
+      const res = await apiWrite("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, reportType, periodDays: Number(periodDays) }),

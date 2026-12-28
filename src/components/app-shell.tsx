@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Menu, Moon, Sun, X } from "lucide-react";
 import { RunDock } from "@/components/live/run-dock";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
+import { AppLink } from "@/components/ui/app-link";
+import { DATA_CHANGED } from "@/lib/api-write";
 import { enter } from "@/lib/enter";
 import type { WorkspaceRecord, WorkspaceRole } from "@/lib/db/types";
 
@@ -62,8 +63,19 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const [open, setOpen] = useState<"menu" | "account" | null>(null);
-  const close = () => setOpen(null);
+  // A menu stays up until the page it leads to arrives, so its link can show it was clicked.
+  const [opened, setOpened] = useState<{ menu: "menu" | "account"; at: string } | null>(null);
+  if (opened && opened.at !== pathname) setOpened(null);
+  const open = opened?.menu ?? null;
+  const close = () => setOpened(null);
+  const toggle = (menu: "menu" | "account") => setOpened(open === menu ? null : { menu, at: pathname });
+  const closeIfHere = (href: string) => () => href === pathname && close();
+
+  useEffect(() => {
+    const drop = () => router.refresh();
+    window.addEventListener(DATA_CHANGED, drop);
+    return () => window.removeEventListener(DATA_CHANGED, drop);
+  }, [router]);
 
   const switchWorkspace = async (workspaceId: string) => {
     close();
@@ -89,12 +101,12 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
   const link = (item: Section, inHeader: boolean) => {
     const on = item === section;
     const style = inHeader
-      ? `flex h-full items-center border-b-4 px-3 pt-1 text-sm font-semibold ${on ? "border-[var(--highlight)] text-white" : "border-transparent text-white/70 hover:text-white"}`
+      ? `flex h-full items-center border-b-4 px-3 pt-1 text-sm font-semibold has-data-pending:border-[var(--highlight)] has-data-pending:text-white ${on ? "border-[var(--highlight)] text-white" : "border-transparent text-white/70 hover:text-white"}`
       : `rounded-md px-3 py-2.5 text-sm font-semibold ${on ? "bg-[var(--highlight)] text-[#0c2226]" : "text-white/80 hover:bg-white/10"}`;
     return (
-      <Link key={item.href} href={item.href} onClick={close} aria-current={on ? "page" : undefined} className={style}>
+      <AppLink key={item.href} href={item.href} onClick={closeIfHere(item.href)} aria-current={on ? "page" : undefined} className={style}>
         {item.label}
-      </Link>
+      </AppLink>
     );
   };
 
@@ -102,23 +114,23 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
     <div className="app-ui" onKeyDown={(e) => e.key === "Escape" && close()}>
       <header className="sticky top-0 z-30 bg-[var(--head)] text-white">
         <div className={`mx-auto flex h-16 items-center gap-2 px-4 sm:px-6 ${width}`}>
-          <Link href="/app" className="mr-4">
+          <AppLink href="/app" className="mr-4">
             <SiteIQLogo size={26} onDark />
-          </Link>
+          </AppLink>
           <nav className="hidden h-full items-stretch gap-1 md:flex" aria-label="Main">
             {SECTIONS.map((item) => link(item, true))}
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
-            <Link href="/app/notifications" className={ICON_BUTTON} aria-label="Alerts" title="Alerts">
+            <AppLink href="/app/notifications" className={ICON_BUTTON} aria-label="Alerts" title="Alerts">
               <Bell className="h-4 w-4" />
-            </Link>
+            </AppLink>
             <button type="button" onClick={toggleTheme} className={ICON_BUTTON} aria-label="Toggle theme" title="Toggle theme">
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             <button
               type="button"
-              onClick={() => setOpen((v) => (v === "account" ? null : "account"))}
+              onClick={() => toggle("account")}
               aria-expanded={open === "account"}
               aria-label="Account"
               className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--highlight)] text-sm font-extrabold text-[#0c2226]"
@@ -127,7 +139,7 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
             </button>
             <button
               type="button"
-              onClick={() => setOpen((v) => (v === "menu" ? null : "menu"))}
+              onClick={() => toggle("menu")}
               aria-expanded={open === "menu"}
               aria-label={open === "menu" ? "Close navigation" : "Open menu"}
               className={`${ICON_BUTTON} md:hidden`}
@@ -160,14 +172,14 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
                     </span>
                   </button>
                 ))}
-                <Link href="/onboarding?new=1" onClick={close} className={MENU_ITEM}>
+                <AppLink href="/onboarding?new=1" onClick={close} className={MENU_ITEM}>
                   New workspace
-                </Link>
+                </AppLink>
               </div>
               <div className="border-t border-[var(--border)] pt-1">
-                <Link href={SETTINGS.href} onClick={close} className={MENU_ITEM}>
+                <AppLink href={SETTINGS.href} onClick={closeIfHere(SETTINGS.href)} className={MENU_ITEM}>
                   Settings
-                </Link>
+                </AppLink>
                 <button type="button" onClick={signOut} className={MENU_ITEM}>
                   Sign out
                 </button>
@@ -183,16 +195,16 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
             {section.tabs.map((tab) => {
               const active = under(pathname, tab.href);
               return (
-                <Link
+                <AppLink
                   key={tab.href}
                   href={tab.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-md border-2 border-[var(--rule)] px-4 py-1.5 text-sm font-bold ${
+                  className={`rounded-md border-2 border-[var(--rule)] px-4 py-1.5 text-sm font-bold has-data-pending:underline ${
                     active ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--text)] hover:bg-[var(--surface-muted)]"
                   }`}
                 >
                   {tab.label}
-                </Link>
+                </AppLink>
               );
             })}
           </nav>

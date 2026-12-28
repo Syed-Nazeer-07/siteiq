@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pause, Play, Square } from "lucide-react";
+import { AppLink } from "@/components/ui/app-link";
 import { BrowserStage } from "@/components/live/browser-stage";
 import { stepName } from "@/components/live/step-names";
 import { Button, Panel, StatusBadge } from "@/components/ui/primitives";
@@ -103,7 +103,8 @@ export function LiveExecutionViewer({
   const stepList = useRef<HTMLOListElement>(null);
 
   const finished = data ? !ACTIVE.has(data.run.status) : false;
-  const startedFinished = Boolean(initialData && !ACTIVE.has(initialData.run.status));
+  // Fixed at first render: a later server refresh must not close the stream before its last frame.
+  const [startedFinished] = useState(() => Boolean(initialData && !ACTIVE.has(initialData.run.status)));
 
   useEffect(() => {
     if (startedFinished) return;
@@ -194,9 +195,9 @@ export function LiveExecutionViewer({
     return (
       <p className="text-sm text-[var(--text-muted)]">
         This run was not found in your workspace.{" "}
-        <Link href="/app/history" className="font-semibold text-[var(--accent)] underline">
+        <AppLink href="/app/history" className="font-semibold text-[var(--accent)] underline">
           See all runs
-        </Link>
+        </AppLink>
       </p>
     );
   }
