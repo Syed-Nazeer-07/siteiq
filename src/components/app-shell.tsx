@@ -86,7 +86,7 @@ export function AppShell({ user, workspaces, activeWorkspace, children }: ShellP
     s.href === "/app" ? pathname === "/app" : [s.href, ...(s.also ?? [])].some((h) => under(pathname, h));
   const section = [...SECTIONS, SETTINGS].find(isCurrent);
   // The live browser needs all the width it can get.
-  const width = under(pathname, "/app/live") ? "max-w-[1600px]" : "max-w-[1120px]";
+  const width = under(pathname, "/app/live") ? "max-w-[100rem]" : "max-w-[70rem]";
 
   const link = (item: Section, className: string) => (
     <Link

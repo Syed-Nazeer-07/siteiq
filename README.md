@@ -28,13 +28,13 @@ SiteIQ is built around real execution rather than simulated metrics or placehold
 
 ![SiteIQ Landing Page Dark](docs/screenshots/landing-dark.png)
 
-### Workspace Overview, 2K & Mobile Responsiveness
+### Home: paste an address, run a test
 
-![SiteIQ Overview Dashboard](docs/screenshots/dashboard-overview.png)
+![SiteIQ home screen](docs/screenshots/dashboard-overview.png)
 
-![SiteIQ 2K Overview Dashboard](docs/screenshots/overview-2k.png)
+![SiteIQ home screen at 2560px](docs/screenshots/overview-2k.png)
 
-![SiteIQ Mobile Overview](docs/screenshots/mobile-dashboard.png)
+![SiteIQ home screen on a phone](docs/screenshots/mobile-dashboard.png)
 
 ### Live Screenshot Execution & Website Monitoring
 
@@ -126,7 +126,7 @@ Terminal 2 (Concurrent Playwright Worker):
 npm run worker
 ```
 
-Open `http://localhost:3000`, create an account at `/auth`, complete the guided onboarding wizard, and launch a live test run.
+Open `http://localhost:3000`, create an account at `/auth`, then paste a website address on the home screen to run a live test. The website is named from its page.
 
 ---
 

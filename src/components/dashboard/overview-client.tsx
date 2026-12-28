@@ -128,7 +128,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
         <Section title="Your websites" href="/app/projects" linkText="Manage">
           {websites.map((site) => (
             <div key={site.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-44">
                 <div className="truncate font-semibold">{site.name}</div>
                 <div className="truncate text-sm text-[var(--text-muted)]">{bare(site.url)}</div>
               </div>
