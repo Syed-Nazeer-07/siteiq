@@ -151,9 +151,13 @@ export function BrowserStage({
               </div>
             ) : (
               <p className="max-w-xs text-center text-sm text-[var(--text-muted)]">
-                {isActive
-                  ? "Waiting for the first screenshot. The browser is starting."
-                  : "This run has no screenshots."}
+                {!isActive
+                  ? "This run has no screenshots."
+                  : totalSteps === 0
+                    ? "Waiting for the first screenshot. The browser is starting."
+                    : frame
+                      ? "Loading the screenshot."
+                      : "No screenshot could be taken so far. The test is still running; see the steps."}
               </p>
             )}
           </div>
