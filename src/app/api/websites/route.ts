@@ -3,11 +3,14 @@ import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
 import { encryptSecretJson } from "@/lib/security/redactor";
+import { safeFetch } from "@/lib/security/safe-fetch";
+import { nameFromAddress, nameFromHtml } from "@/lib/site-name";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
 
 const CreateWebsiteSchema = z.object({
   projectId: z.string().min(1),
-  name: z.string().min(2).max(100),
+  /** Read from the page when left out. */
+  name: z.string().trim().min(2).max(100).optional(),
   url: z.string().url(),
   isAuthorized: z.boolean().default(false),
   ownershipConfirmed: z.boolean().default(false),
@@ -20,6 +23,17 @@ const CreateWebsiteSchema = z.object({
     })
     .optional(),
 });
+
+async function detectName(url: string): Promise<string> {
+  try {
+    const page = await safeFetch(url, { timeoutMs: 4000, maxBytes: 200_000 });
+    const name = page.status < 400 ? nameFromHtml(page.body) : null;
+    if (name) return name;
+  } catch {
+    // An unreachable page can still be added; the address names it.
+  }
+  return nameFromAddress(url);
+}
 
 function sanitizeWebsite<T extends { encrypted_credentials: string | null }>(w: T) {
   const { encrypted_credentials, ...rest } = w;
@@ -81,7 +95,7 @@ export async function POST(req: Request) {
   const website = await db.createWebsite({
     workspace_id: guard.workspaceId,
     project_id: project.id,
-    name: body.name,
+    name: body.name ?? (await detectName(ssrf.normalizedUrl)),
     url: ssrf.normalizedUrl,
     is_authorized: body.isAuthorized && body.ownershipConfirmed,
     ownership_confirmed: body.ownershipConfirmed,

@@ -8,7 +8,7 @@ export async function runTestJob(run: TestRunRecord, maxMs = Infinity): Promise<
   const db = getDb();
   const timeoutMs = Math.min(
     maxMs,
-    Math.max(5000, run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120_000))
+    Math.max(5000, run.timeout_ms || Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 240_000))
   );
   console.log(
     `[jobs] Claimed test_run ${run.id} (attempt ${run.attempt_count}/${
@@ -50,7 +50,8 @@ export async function runTestJob(run: TestRunRecord, maxMs = Infinity): Promise<
 
     const result = await Promise.race([
       provider.executeTestRun({
-        run,
+        // The limit actually in force, so the crawl can finish inside it.
+        run: { ...run, timeout_ms: timeoutMs },
         website,
         testCases,
         abortSignal: abortController.signal,

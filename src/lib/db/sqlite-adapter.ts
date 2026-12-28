@@ -1059,7 +1059,7 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
         input.target_url,
         input.provider ?? "playwright",
         input.max_retries ?? 1,
-        input.timeout_ms ?? Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 120000),
+        input.timeout_ms ?? Number(process.env.SITEIQ_RUN_TIMEOUT_MS ?? 240000),
         input.regression_from_run_id ?? null,
         ts
       );

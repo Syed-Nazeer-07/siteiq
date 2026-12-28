@@ -4,16 +4,14 @@ import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 
 export const dynamic = "force-dynamic";
 
-export default async function OnboardingPage() {
-  const auth = await getAuthContext();
+export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+  const [auth, params] = await Promise.all([getAuthContext(), searchParams]);
   if (!auth) {
     redirect("/auth");
   }
+  if (auth.activeWorkspace && !params.new) {
+    redirect("/app");
+  }
 
-  return (
-    <OnboardingWizard
-      initialWorkspaceId={auth.activeWorkspace?.id ?? null}
-      initialWorkspaceName={auth.activeWorkspace?.name ?? null}
-    />
-  );
+  return <OnboardingWizard />;
 }

@@ -30,7 +30,7 @@ export function TrendLineChart({
 
   if (points.length < 2) {
     return (
-      <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-4">
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="text-xs font-semibold text-[var(--text)]">{title}</div>
         <div className="mt-6 flex h-24 items-center justify-center text-xs text-[var(--text-subtle)]">
           {emptyText}
@@ -66,11 +66,11 @@ export function TrendLineChart({
   const active = hoverIdx !== null ? coords[hoverIdx] : coords[coords.length - 1];
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="min-w-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <span className="text-xs font-semibold text-[var(--text)]">{title}</span>
         {active && (
-          <span className="font-mono text-xs text-[var(--text-muted)]">
+          <span className=" text-xs text-[var(--text-muted)]">
             {active.pt.label}:{" "}
             <strong className="text-[var(--text)]">
               {active.pt.value}
@@ -113,7 +113,7 @@ export function TrendLineChart({
                 textAnchor="end"
                 fontSize="10"
                 fill="var(--text-subtle)"
-                fontFamily="var(--font-mono-face)"
+                fontFamily="var(---face)"
               >
                 {labelVal}
               </text>
@@ -179,7 +179,7 @@ export function LatencyBarChart({
 
   if (points.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-4">
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="text-xs font-semibold text-[var(--text)]">{title}</div>
         <div className="mt-4 flex h-20 items-center justify-center text-xs text-[var(--text-subtle)]">
           No checks recorded yet.
@@ -205,11 +205,11 @@ export function LatencyBarChart({
   };
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="min-w-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <span className="text-xs font-semibold text-[var(--text)]">{title}</span>
         {active && (
-          <span className="font-mono text-xs text-[var(--text-muted)]">
+          <span className=" text-xs text-[var(--text-muted)]">
             {active.label}:{" "}
             <strong className="text-[var(--text)]">
               {active.value}

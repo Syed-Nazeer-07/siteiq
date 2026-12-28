@@ -24,7 +24,7 @@ const server = http.createServer((req, res) => {
   } else if (req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(
       page(
-        `<h1>Home</h1><p><a href="/pricing">Pricing</a></p><div style="height:9000px"></div>` +
+        `<h1>Home</h1><p><a href="#more">More</a> <a href="/pricing">Pricing</a></p><div style="height:9000px"></div>` +
           `<img loading="lazy" alt="good" width="10" height="10" src="/ok.png">` +
           `<img loading="lazy" alt="gone" width="10" height="10" src="/missing.png">`
       )
@@ -83,6 +83,8 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
 
     const steps = await db.listExecutionSteps(ws.id, run.id);
     expect(steps.map((s) => s.action)).toContain("scroll");
+    // A jump within the home page is not a second page.
+    expect(steps.filter((s) => s.action === "navigate").map((s) => s.target)).toEqual([base, `${base}pricing`]);
 
     const click = steps.find((s) => s.action === "click")!;
     expect(click.meta_json?.url).toBe(base);

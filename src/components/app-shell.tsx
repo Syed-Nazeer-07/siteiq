@@ -3,25 +3,12 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Activity,
-  Bell,
-  ChevronDown,
-  FileBarChart2,
-  FolderKanban,
-  GitCompare,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Moon,
-  Play,
-  Settings,
-  Sun,
-  X,
-} from "lucide-react";
+import { Bell, Menu, Moon, Sun, X } from "lucide-react";
 import { RunDock } from "@/components/live/run-dock";
 import { SiteIQLogo } from "@/components/siteiq-logo";
 import { useTheme } from "@/components/theme-provider";
+import { enter } from "@/lib/enter";
+import { appFont } from "@/lib/app-font";
 import type { WorkspaceRecord, WorkspaceRole } from "@/lib/db/types";
 
 interface ShellProps {
@@ -34,55 +21,54 @@ interface ShellProps {
 interface Section {
   href: string;
   label: string;
-  icon: typeof Bell;
   /** Paths that belong to this section besides `href` itself. */
   also?: string[];
   tabs?: Array<{ href: string; label: string }>;
 }
 
 const SECTIONS: Section[] = [
-  { href: "/app", label: "Overview", icon: LayoutDashboard },
-  { href: "/app/projects", label: "Websites", icon: FolderKanban },
+  { href: "/app", label: "Home" },
+  { href: "/app/projects", label: "Websites" },
   {
     href: "/app/testing",
-    label: "Testing",
-    icon: Play,
+    label: "Tests",
     also: ["/app/history", "/app/live"],
     tabs: [
       { href: "/app/testing", label: "New test" },
-      { href: "/app/history", label: "Runs" },
+      { href: "/app/history", label: "Past tests" },
     ],
   },
-  { href: "/app/monitoring", label: "Monitoring", icon: Activity },
-  { href: "/app/competitors", label: "Competitors", icon: GitCompare },
-  { href: "/app/reports", label: "Reports", icon: FileBarChart2 },
-  {
-    href: "/app/settings/workspace",
-    label: "Settings",
-    icon: Settings,
-    also: ["/app/settings"],
-    tabs: [
-      { href: "/app/settings/workspace", label: "Workspace" },
-      { href: "/app/settings/account", label: "Your account" },
-    ],
-  },
+  { href: "/app/monitoring", label: "Monitoring" },
+  { href: "/app/competitors", label: "Competitors" },
+  { href: "/app/reports", label: "Reports" },
 ];
+
+/** Reached from the account menu, so it takes no room in the bar. */
+const SETTINGS: Section = {
+  href: "/app/settings/workspace",
+  label: "Settings",
+  also: ["/app/settings"],
+  tabs: [
+    { href: "/app/settings/workspace", label: "Workspace" },
+    { href: "/app/settings/account", label: "Your account" },
+  ],
+};
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
-export function AppShell({
-  user,
-  workspaces,
-  activeWorkspace,
-  children,
-}: ShellProps) {
+const ICON_BUTTON =
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]";
+const MENU_ITEM = "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-[var(--surface-muted)]";
+
+export function AppShell({ user, workspaces, activeWorkspace, children }: ShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [wsOpen, setWsOpen] = useState(false);
-  const handleSwitchWorkspace = async (workspaceId: string) => {
-    setWsOpen(false);
+  const [open, setOpen] = useState<"menu" | "account" | null>(null);
+  const close = () => setOpen(null);
+
+  const switchWorkspace = async (workspaceId: string) => {
+    close();
     await fetch("/api/workspaces/active", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -91,200 +77,134 @@ export function AppShell({
     router.refresh();
   };
 
-  const handleLogout = async () => {
+  const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/auth");
-    router.refresh();
+    enter("/auth");
   };
 
   const isCurrent = (s: Section) =>
     s.href === "/app" ? pathname === "/app" : [s.href, ...(s.also ?? [])].some((h) => under(pathname, h));
-  const section = SECTIONS.find(isCurrent);
+  const section = [...SECTIONS, SETTINGS].find(isCurrent);
+  // The live browser needs all the width it can get.
+  const width = under(pathname, "/app/live") ? "max-w-[100rem]" : "max-w-[70rem]";
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[var(--surface)] px-3 py-4">
-      <div>
-        <div className="flex items-center justify-between px-2 pb-4">
-          <Link href="/app">
-            <SiteIQLogo />
-          </Link>
-          <button
-            type="button"
-            className="rounded p-1 text-[var(--text-muted)] lg:hidden"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Close navigation"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Workspace Switcher */}
-        <div className="relative mb-4">
-          <button
-            type="button"
-            onClick={() => setWsOpen((v) => !v)}
-            className="flex w-full items-center justify-between rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-muted)]"
-          >
-            <div className="min-w-0">
-              <div className="truncate font-medium text-[var(--text)]">
-                {activeWorkspace.name}
-              </div>
-              <div className="text-xs capitalize text-[var(--text-subtle)]">
-                {activeWorkspace.role}
-              </div>
-            </div>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-          </button>
-          {wsOpen && (
-            <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-lg">
-              {workspaces.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => handleSwitchWorkspace(w.id)}
-                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-xs ${
-                    w.id === activeWorkspace.id
-                      ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]"
-                      : "text-[var(--text)] hover:bg-[var(--surface-muted)]"
-                  }`}
-                >
-                  <span className="truncate">{w.name}</span>
-                  <span className="font-mono text-xs">{w.role}</span>
-                </button>
-              ))}
-              <Link
-                href="/onboarding"
-                onClick={() => setWsOpen(false)}
-                className="mt-1 block border-t border-[var(--border)] px-2 py-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
-              >
-                + New Workspace
-              </Link>
-            </div>
-          )}
-        </div>
-
-        <nav className="space-y-1" aria-label="Main">
-          {SECTIONS.map((item) => {
-            const active = item === section;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                aria-current={active ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-[3px] px-3 py-2.5 text-sm ${
-                  active
-                    ? "bg-[var(--accent)] font-bold text-[var(--on-accent)]"
-                    : "font-medium text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                <item.icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="flex items-center gap-2 border-t border-[var(--border)] pt-3">
-        <div className="min-w-0 flex-1 px-1">
-          <div className="truncate text-sm font-semibold">{user.name}</div>
-          <div className="truncate text-xs text-[var(--text-subtle)]">{user.email}</div>
-        </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="rounded-[3px] p-2 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--danger)]"
-          aria-label="Sign out"
-          title="Sign out"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
+  const link = (item: Section, className: string) => (
+    <Link
+      key={item.href}
+      href={item.href}
+      onClick={close}
+      aria-current={item === section ? "page" : undefined}
+      className={`${className} ${
+        item === section
+          ? "bg-[var(--surface-muted)] font-semibold text-[var(--text)]"
+          : "text-[var(--text-muted)] hover:text-[var(--text)]"
+      }`}
+    >
+      {item.label}
+    </Link>
   );
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r border-[var(--border)] lg:block">
-        <div className="sticky top-0 h-screen overflow-y-auto">{sidebarContent}</div>
-      </aside>
+    <div className={`${appFont.variable} app-ui`} onKeyDown={(e) => e.key === "Escape" && close()}>
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className={`mx-auto flex h-14 items-center gap-2 px-4 sm:px-6 ${width}`}>
+          <Link href="/app" className="mr-4">
+            <SiteIQLogo size={24} />
+          </Link>
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+            {SECTIONS.map((item) => link(item, "rounded-md px-3 py-1.5 text-sm"))}
+          </nav>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="relative z-10 w-64 border-r border-[var(--border)] bg-[var(--surface)]">
-            {sidebarContent}
-          </div>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-[var(--border)] bg-[var(--bg)] px-4 sm:px-6">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            className="rounded-[3px] border border-[var(--border)] p-2 text-[var(--text-muted)] lg:hidden"
-            aria-label="Open menu"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-          {section?.tabs ? (
-            <nav className="flex h-full min-w-0 gap-1" aria-label={section.label}>
-              {section.tabs.map((tab) => {
-                const active = under(pathname, tab.href);
-                return (
-                  <Link
-                    key={tab.href}
-                    href={tab.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center whitespace-nowrap border-b-[3px] px-3 pt-[3px] text-sm font-bold ${
-                      active
-                        ? "border-[var(--accent)] text-[var(--text)]"
-                        : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-                    }`}
-                  >
-                    {tab.label}
-                  </Link>
-                );
-              })}
-            </nav>
-          ) : (
-            <span className="truncate text-sm font-bold">{section?.label ?? "Alerts"}</span>
-          )}
-
-          <div className="ml-auto flex items-center gap-2">
-            <Link
-              href="/app/notifications"
-              className={`flex h-9 w-9 items-center justify-center rounded-[3px] border hover:bg-[var(--surface-muted)] ${
-                under(pathname, "/app/notifications")
-                  ? "border-[var(--accent)] text-[var(--accent)]"
-                  : "border-[var(--border)] text-[var(--text-muted)]"
-              }`}
-              aria-label="Alerts"
-              title="Alerts"
-            >
+          <div className="ml-auto flex items-center gap-1">
+            <Link href="/app/notifications" className={ICON_BUTTON} aria-label="Alerts" title="Alerts">
               <Bell className="h-4 w-4" />
             </Link>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex h-9 w-9 items-center justify-center rounded-[3px] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
-              aria-label="Toggle theme"
-              title="Toggle theme"
-            >
+            <button type="button" onClick={toggleTheme} className={ICON_BUTTON} aria-label="Toggle theme" title="Toggle theme">
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+            <button
+              type="button"
+              onClick={() => setOpen((v) => (v === "account" ? null : "account"))}
+              aria-expanded={open === "account"}
+              aria-label="Account"
+              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--on-accent)]"
+            >
+              {(user.name || user.email).charAt(0).toUpperCase()}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen((v) => (v === "menu" ? null : "menu"))}
+              aria-expanded={open === "menu"}
+              aria-label={open === "menu" ? "Close navigation" : "Open menu"}
+              className={`${ICON_BUTTON} md:hidden`}
+            >
+              {open === "menu" ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
-        </header>
+        </div>
 
-        <main className="mx-auto w-full max-w-[1640px] flex-1 overflow-x-hidden p-4 sm:p-6 lg:p-8">{children}</main>
-      </div>
+        {open === "menu" && (
+          <nav className="grid gap-1 border-t border-[var(--border)] p-3 md:hidden" aria-label="Main">
+            {SECTIONS.map((item) => link(item, "rounded-md px-3 py-2.5 text-sm"))}
+          </nav>
+        )}
+
+        {open === "account" && (
+          <>
+            <div className="fixed inset-0 top-14" onClick={close} aria-hidden="true" />
+            <div className="absolute right-3 top-full mt-1 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-xl">
+              <div className="px-3 py-2">
+                <div className="truncate text-sm font-semibold">{user.name}</div>
+                <div className="truncate text-xs text-[var(--text-subtle)]">{user.email}</div>
+              </div>
+              <div className="border-t border-[var(--border)] py-1">
+                {workspaces.map((w) => (
+                  <button key={w.id} type="button" onClick={() => switchWorkspace(w.id)} className={MENU_ITEM}>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate">{w.name}</span>
+                      {w.id === activeWorkspace.id && <span className="text-xs text-[var(--accent)]">Current</span>}
+                    </span>
+                  </button>
+                ))}
+                <Link href="/onboarding?new=1" onClick={close} className={MENU_ITEM}>
+                  New workspace
+                </Link>
+              </div>
+              <div className="border-t border-[var(--border)] pt-1">
+                <Link href={SETTINGS.href} onClick={close} className={MENU_ITEM}>
+                  Settings
+                </Link>
+                <button type="button" onClick={signOut} className={MENU_ITEM}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </header>
+
+      <main className={`mx-auto w-full overflow-x-hidden px-4 py-6 sm:px-6 sm:py-8 ${width}`}>
+        {section?.tabs && !under(pathname, "/app/live") && (
+          <nav className="mb-6 inline-flex gap-1 rounded-lg bg-[var(--surface-muted)] p-1" aria-label={section.label}>
+            {section.tabs.map((tab) => {
+              const active = under(pathname, tab.href);
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    active ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+        {children}
+      </main>
 
       <RunDock key={activeWorkspace.id} />
     </div>

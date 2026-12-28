@@ -1,7 +1,8 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/page-header";
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, Columns2, GitCompare, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Camera, Columns2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   Button,
   Dialog,
@@ -173,28 +174,27 @@ export function CompetitorsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl">Competitors</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            See when a competitor changes pricing, features or wording on their public pages.
-          </p>
-        </div>
-        <Button onClick={() => setModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Add Competitor
-        </Button>
-      </div>
+      <PageHeader
+        title="Competitors"
+        description="See when a competitor changes pricing, features or wording on their public pages."
+        actions={
+          competitors.length > 0 && (
+            <Button onClick={() => setModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add competitor
+            </Button>
+          )
+        }
+      />
 
       {error && (
-        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
 
       {competitors.length === 0 ? (
         <EmptyState
-          icon={<GitCompare className="h-5 w-5" />}
           title="No competitors tracked yet"
           description="Add a public competitor URL to capture snapshots, detect business updates, and inspect visual before/after diffs."
           action={
@@ -208,7 +208,7 @@ export function CompetitorsClient({
         <div className="grid gap-6 lg:grid-cols-12">
           <Panel className="lg:col-span-4">
             <div className="border-b border-[var(--border)] px-4 py-3 text-xs font-semibold">
-              Tracked Competitors ({competitors.length})
+              Tracked ({competitors.length})
             </div>
             <div className="divide-y divide-[var(--border)]">
               {competitors.map((comp) => (
@@ -245,7 +245,7 @@ export function CompetitorsClient({
                       </Button>
                     </div>
                   </div>
-                  <div className="mt-1 truncate font-mono text-xs text-[var(--text-muted)]">
+                  <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
                     {comp.url}
                   </div>
                   <div className="mt-1 text-xs text-[var(--text-subtle)]">
@@ -262,9 +262,9 @@ export function CompetitorsClient({
             <Panel className="p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-sm font-semibold">Before / After Comparison</h2>
+                  <h2 className="text-sm font-semibold">Before and after</h2>
                   {compareData?.visualDeltaPct !== null && compareData?.visualDeltaPct !== undefined && (
-                    <span className="rounded border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-xs text-[var(--text-muted)]">
+                    <span className="rounded border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs text-[var(--text-muted)]">
                       Visual delta: {compareData.visualDeltaPct}%
                     </span>
                   )}
@@ -347,7 +347,7 @@ export function CompetitorsClient({
                           </div>
                           <div
                             ref={sliderBoxRef}
-                            className="relative h-72 w-full overflow-hidden rounded-[4px] border border-[var(--border)] bg-white"
+                            className="relative h-72 w-full overflow-hidden rounded-lg border border-[var(--border)] bg-white"
                           >
                             <img
                               src={`/api/screenshots/${compareData.toSnapshot.screenshot_id}`}
@@ -369,8 +369,8 @@ export function CompetitorsClient({
                         </div>
                       ) : (
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="overflow-hidden rounded-[4px] border border-[var(--border)] bg-white">
-                            <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-muted)]">
+                          <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-white">
+                            <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
                               Before
                             </div>
                             <img
@@ -379,8 +379,8 @@ export function CompetitorsClient({
                               className="h-64 w-full object-contain object-top"
                             />
                           </div>
-                          <div className="overflow-hidden rounded-[4px] border border-[var(--border)] bg-white">
-                            <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-muted)]">
+                          <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-white">
+                            <div className="border-b border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)]">
                               After
                             </div>
                             <img
@@ -395,7 +395,7 @@ export function CompetitorsClient({
                     {compareData.comparison.pricingComparison?.length > 0 && (
                       <div>
                         <div className="mb-2 text-xs font-semibold">Pricing Tier Matrix</div>
-                        <div className="overflow-x-auto rounded-[4px] border border-[var(--border)]">
+                        <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
                           <table className="w-full text-left text-xs">
                             <thead className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--text-muted)]">
                               <tr>
@@ -405,7 +405,7 @@ export function CompetitorsClient({
                                 <th className="px-3 py-2">Status</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-[var(--border)] font-mono">
+                            <tbody className="divide-y divide-[var(--border)]">
                               {compareData.comparison.pricingComparison.map((row, idx) => (
                                 <tr key={idx}>
                                   <td className="px-3 py-2 capitalize">{row.plan}</td>
@@ -439,11 +439,11 @@ export function CompetitorsClient({
                           {compareData.comparison.changes.map((c, idx) => (
                             <div
                               key={idx}
-                              className="rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs"
+                              className="rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs"
                             >
                               <div className="flex items-center gap-2">
                                 <StatusBadge status={c.severity} />
-                                <span className="font-mono uppercase text-[var(--text-subtle)]">
+                                <span className=" text-[var(--text-subtle)]">
                                   {c.category}
                                 </span>
                                 <span className="font-semibold">{c.title}</span>
@@ -457,7 +457,7 @@ export function CompetitorsClient({
 
                     <div>
                       <div className="mb-2 text-xs font-semibold">Normalized Text Diff</div>
-                      <div className="max-h-56 overflow-y-auto rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 font-mono text-xs">
+                      <div className="max-h-56 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
                         {compareData.comparison.lineDiffs
                           .filter((d) => d.added || d.removed)
                           .slice(0, 40)
@@ -483,7 +483,7 @@ export function CompetitorsClient({
 
             <Panel>
               <div className="border-b border-[var(--border)] px-4 py-3 text-sm font-semibold">
-                Detected Changes Feed ({changes.length})
+                Changes ({changes.length})
               </div>
               {changes.length === 0 ? (
                 <div className="p-4 text-xs text-[var(--text-muted)]">
@@ -496,12 +496,12 @@ export function CompetitorsClient({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <StatusBadge status={ch.severity} />
-                          <span className="font-mono text-xs uppercase text-[var(--text-subtle)]">
+                          <span className=" text-xs text-[var(--text-subtle)]">
                             {ch.category}
                           </span>
                           <span className="font-semibold">{ch.title}</span>
                         </div>
-                        <span className="font-mono text-xs text-[var(--text-subtle)]">
+                        <span className=" text-xs text-[var(--text-subtle)]">
                           {formatUtcDateTime(ch.detected_at)}
                         </span>
                       </div>
@@ -528,7 +528,7 @@ export function CompetitorsClient({
       >
         <form onSubmit={addCompetitor} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Name</label>
+            <label className="mb-1 block text-sm font-medium">Name</label>
             <Input
               required
               value={name}
@@ -537,7 +537,7 @@ export function CompetitorsClient({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+            <label className="mb-1 block text-sm font-medium">
               Public URL
             </label>
             <Input
@@ -549,7 +549,7 @@ export function CompetitorsClient({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+            <label className="mb-1 block text-sm font-medium">
               Category / Industry (optional)
             </label>
             <Input

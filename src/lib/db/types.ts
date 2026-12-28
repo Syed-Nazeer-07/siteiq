@@ -149,6 +149,8 @@ export interface RunMetrics {
   a11yIssues?: number;
   responsiveIssues?: number;
   redirectsDetected?: number;
+  /** Linked pages left out because the run was close to its time limit. */
+  pagesSkippedForTime?: number;
 }
 
 export interface TestRunRecord {

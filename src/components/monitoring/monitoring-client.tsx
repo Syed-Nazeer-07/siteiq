@@ -1,8 +1,9 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/page-header";
 import Link from "next/link";
 import React, { useState } from "react";
-import { Activity, Play, Plus, Trash2 } from "lucide-react";
+import { Play, Plus, Trash2 } from "lucide-react";
 import { LatencyBarChart, type ChartPoint } from "@/components/charts/interactive-charts";
 import {
   Button,
@@ -130,27 +131,26 @@ export function MonitoringClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl">Monitoring</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Checks your site on a schedule for downtime, slow responses, certificate expiry and content changes.
-          </p>
-        </div>
-        <Button
-          onClick={() => {
-            if (!targetId && websites[0]) setTargetId(websites[0].id);
-            setModalOpen(true);
-          }}
-          disabled={websites.length === 0 && competitors.length === 0}
-        >
-          <Plus className="h-4 w-4" />
-          New Monitor
-        </Button>
-      </div>
+      <PageHeader
+        title="Monitoring"
+        description="Scheduled checks for downtime, slow responses, expiring certificates and content changes."
+        actions={
+          configs.length > 0 && (
+            <Button
+              onClick={() => {
+                if (!targetId && websites[0]) setTargetId(websites[0].id);
+                setModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New monitor
+            </Button>
+          )
+        }
+      />
 
       {error && (
-        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
@@ -161,8 +161,7 @@ export function MonitoringClient({
 
       {configs.length === 0 ? (
         <EmptyState
-          icon={<Activity className="h-5 w-5" />}
-          title="No monitors configured"
+          title="Nothing is being watched yet"
           description={
             websites.length === 0 && competitors.length === 0
               ? "A monitor needs something to watch. Add a website first."
@@ -170,16 +169,26 @@ export function MonitoringClient({
           }
           action={
             websites.length === 0 && competitors.length === 0 ? (
-              <Link href="/app/projects" className="font-bold text-[var(--accent)] underline">
+              <Link href="/app" className="font-medium text-[var(--accent)] underline">
                 Add a website
               </Link>
-            ) : undefined
+            ) : (
+              <Button
+              onClick={() => {
+                if (!targetId && websites[0]) setTargetId(websites[0].id);
+                setModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New monitor
+            </Button>
+            )
           }
         />
       ) : (
         <Panel>
           <div className="border-b border-[var(--border)] px-5 py-3 text-sm font-semibold">
-            Configured Monitors ({configs.length})
+            Monitors ({configs.length})
           </div>
           <div className="divide-y divide-[var(--border)]">
             {configs.map((cfg) => (
@@ -191,11 +200,11 @@ export function MonitoringClient({
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{cfg.name}</span>
                     <StatusBadge status={cfg.last_status ?? "pending"} />
-                    <span className="font-mono text-xs uppercase text-[var(--text-subtle)]">
+                    <span className=" text-xs text-[var(--text-subtle)]">
                       {cfg.check_type} · every {cfg.frequency_minutes}m
                     </span>
                   </div>
-                  <div className="mt-1 font-mono text-xs text-[var(--text-muted)]">
+                  <div className="mt-1 text-sm text-[var(--text-muted)]">
                     {cfg.last_response_ms !== null ? `Last latency: ${cfg.last_response_ms}ms · ` : ""}
                     {cfg.ssl_expires_at
                       ? `SSL expires: ${formatUtcDate(cfg.ssl_expires_at)} · `
@@ -252,11 +261,11 @@ export function MonitoringClient({
                     <td className="px-4 py-2.5">
                       <StatusBadge status={ev.status} />
                     </td>
-                    <td className="px-4 py-2.5 font-mono">{ev.http_status ?? "—"}</td>
-                    <td className="px-4 py-2.5 font-mono">
+                    <td className="px-4 py-2.5">{ev.http_status ?? "—"}</td>
+                    <td className="px-4 py-2.5">
                       {ev.response_ms !== null ? `${ev.response_ms}ms` : "—"}
                     </td>
-                    <td className="px-4 py-2.5 font-mono">
+                    <td className="px-4 py-2.5">
                       {ev.ssl_days_remaining !== null ? `${ev.ssl_days_remaining}d` : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-[var(--text-muted)]">
@@ -267,7 +276,7 @@ export function MonitoringClient({
                             ? "Performance regression"
                             : "OK")}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-subtle)]">
+                    <td className="px-4 py-2.5 text-xs text-[var(--text-subtle)]">
                       {formatUtcDateTime(ev.checked_at)}
                     </td>
                   </tr>
@@ -286,7 +295,7 @@ export function MonitoringClient({
       >
         <form onSubmit={createMonitor} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+            <label className="mb-1 block text-sm font-medium">
               Monitor Name
             </label>
             <Input
@@ -298,7 +307,7 @@ export function MonitoringClient({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              <label className="mb-1 block text-sm font-medium">
                 Target Kind
               </label>
               <Select
@@ -315,7 +324,7 @@ export function MonitoringClient({
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              <label className="mb-1 block text-sm font-medium">
                 Check Type
               </label>
               <Select
@@ -332,7 +341,7 @@ export function MonitoringClient({
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Target</label>
+            <label className="mb-1 block text-sm font-medium">Target</label>
             <Select required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
               {targetOptions.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -342,7 +351,7 @@ export function MonitoringClient({
             </Select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+            <label className="mb-1 block text-sm font-medium">
               Interval (minutes, min 5)
             </label>
             <Input

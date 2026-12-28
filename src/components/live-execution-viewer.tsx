@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Pause, Play, Square } from "lucide-react";
 import { BrowserStage } from "@/components/live/browser-stage";
 import { stepName } from "@/components/live/step-names";
@@ -57,19 +58,19 @@ function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isAct
                 </div>
                 <p className="break-words text-sm text-[var(--text-muted)]">{first.description}</p>
                 {first.ai_fix && (
-                  <p className="rounded-[4px] bg-[var(--bg-subtle)] px-3 py-2 text-sm">
+                  <p className="rounded-lg bg-[var(--bg-subtle)] px-3 py-2 text-sm">
                     <span className="font-semibold">How to fix: </span>
                     {first.ai_fix}
                   </p>
                 )}
                 <details className="text-sm text-[var(--text-subtle)]">
                   <summary>{pages.length === 1 ? "On 1 page" : `On ${pages.length} pages`}</summary>
-                  <ul className="mt-1 space-y-0.5 break-all font-mono text-xs">
+                  <ul className="mt-1 space-y-0.5 break-all text-xs">
                     {pages.map((page) => (
                       <li key={page}>{page}</li>
                     ))}
                   </ul>
-                  {first.selector && <p className="mt-1 break-all font-mono text-xs">Element: {first.selector}</p>}
+                  {first.selector && <p className="mt-1 break-all text-xs">Element: {first.selector}</p>}
                 </details>
               </li>
             );
@@ -152,6 +153,26 @@ export function LiveExecutionViewer({
     if (!selectedStepId && stepList.current) stepList.current.scrollTop = stepList.current.scrollHeight;
   }, [stepCount, selectedStepId]);
 
+  const router = useRouter();
+  const [starting, setStarting] = useState(false);
+
+  const runAgain = async (websiteId: string, mode: string) => {
+    setStarting(true);
+    setError(null);
+    const res = await fetch("/api/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ websiteId, mode }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { run?: { id: string }; error?: string } | null;
+    if (data?.run) {
+      router.push(`/app/live/${data.run.id}`);
+      return;
+    }
+    setError(data?.error ?? "Could not start the test. Try again.");
+    setStarting(false);
+  };
+
   const sendControl = async (signal: "pause" | "resume" | "stop") => {
     setControlPending(signal);
     setError(null);
@@ -218,14 +239,14 @@ export function LiveExecutionViewer({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="display text-3xl">Test run</h1>
+            <h1 className="text-2xl font-semibold">Test run</h1>
             <StatusBadge status={run.status} />
-            {run.health_score !== null && <span className="font-mono text-sm font-semibold">{run.health_score}/100</span>}
-            <span className="font-mono text-sm text-[var(--text-muted)]" title="Time since the run started">
+            {run.health_score !== null && <span className=" text-sm font-semibold">{run.health_score}/100</span>}
+            <span className=" text-sm text-[var(--text-muted)]" title="Time since the run started">
               {run.status === "queued" ? "Waiting to start" : clock}
             </span>
           </div>
-          <p className="mt-1 break-all font-mono text-xs text-[var(--text-muted)]">{run.target_url}</p>
+          <p className="mt-1 break-all text-xs text-[var(--text-muted)]">{run.target_url}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -250,9 +271,9 @@ export function LiveExecutionViewer({
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-[4px] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">{error}</p>}
       {isActive && connection !== "live" && (
-        <p role="status" className="rounded-[4px] bg-[var(--warning-soft)] px-4 py-3 text-sm">
+        <p role="status" className="rounded-lg bg-[var(--warning-soft)] px-4 py-3 text-sm">
           {connection === "reconnecting"
             ? "Reconnecting. The test keeps running while you wait."
             : "Live updates stopped. The test keeps running."}
@@ -264,9 +285,17 @@ export function LiveExecutionViewer({
         </p>
       )}
       {(run.status === "failed" || run.status === "blocked_by_captcha") && (
-        <p role="alert" className="rounded-[4px] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
-          {run.summary || run.current_action}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+          {/* Runs saved before the launch fix hold the whole browser command line. */}
+          <p className="min-w-0 break-words">
+            {run.summary?.startsWith("browserType.launch")
+              ? "The test browser could not start on the server. Run the test again."
+              : run.summary || run.current_action}
+          </p>
+          <Button size="sm" variant="secondary" disabled={starting} onClick={() => runAgain(run.website_id, run.mode)}>
+            {starting ? "Starting" : "Run again"}
+          </Button>
+        </div>
       )}
       {isActive && (
         <p className="border-l-4 border-[var(--accent)] bg-[var(--surface)] px-4 py-2.5 text-sm" aria-live="polite">
@@ -363,7 +392,7 @@ export function LiveExecutionViewer({
                       choose(step.id);
                       stageArea.current?.scrollIntoView({ block: "start" });
                     }}
-                    className={`w-full overflow-hidden rounded-[4px] border bg-[var(--surface)] text-left ${
+                    className={`w-full overflow-hidden rounded-lg border bg-[var(--surface)] text-left ${
                       step.status === "failed" ? "border-[var(--danger)]" : "border-[var(--border)]"
                     }`}
                   >
@@ -387,7 +416,7 @@ export function LiveExecutionViewer({
                   .map(([label, value, unit]) => (
                     <div key={label}>
                       <dt className="text-xs text-[var(--text-subtle)]">{label}</dt>
-                      <dd className="font-mono text-sm font-semibold">{value}{unit}</dd>
+                      <dd className=" text-sm font-semibold">{value}{unit}</dd>
                     </div>
                   ))}
               </dl>

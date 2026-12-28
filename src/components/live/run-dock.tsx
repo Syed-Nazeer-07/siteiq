@@ -89,7 +89,7 @@ export function RunDock() {
   return (
     <aside
       aria-label="Tests in progress"
-      className="fixed bottom-3 right-3 z-40 w-[min(22rem,calc(100vw-1.5rem))] rounded-[4px] border border-[var(--border-strong,var(--border))] bg-[var(--surface)] shadow-xl"
+      className="fixed bottom-3 right-3 z-40 w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-[var(--border-strong,var(--border))] bg-[var(--surface)] shadow-xl"
     >
       <button
         type="button"
@@ -108,12 +108,12 @@ export function RunDock() {
             return (
               <li key={run.id} className="space-y-2 p-3">
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold">{host(run.url)}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold">{host(run.url)}</span>
                   <StatusBadge status={run.status} />
                   <button
                     type="button"
                     onClick={() => dismiss(run.id)}
-                    className="rounded-[3px] p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                    className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
                     aria-label={active ? "Close this panel. The test keeps running." : "Close"}
                     title={active ? "Close this panel. The test keeps running." : "Close"}
                   >

@@ -1,17 +1,18 @@
 "use client";
 
+import { PageHeader } from "@/components/ui/page-header";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FolderPlus, Globe, Lock, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Globe, Play, Plus, Trash2 } from "lucide-react";
 import {
   Button,
   Dialog,
-  EmptyState,
   Input,
   Panel,
   Select,
   StatusBadge,
 } from "@/components/ui/primitives";
+import { AddWebsiteForm } from "@/components/testing/add-website-form";
 import type { ProjectRecord, WebsiteRecord } from "@/lib/db/types";
 
 export type SafeWebsite = Omit<WebsiteRecord, "encrypted_credentials"> & {
@@ -36,13 +37,6 @@ export function ProjectsClient({
 
   const [siteModal, setSiteModal] = useState(false);
   const [siteProjectId, setSiteProjectId] = useState(initialProjects[0]?.id ?? "");
-  const [siteName, setSiteName] = useState("");
-  const [siteUrl, setSiteUrl] = useState("");
-  const [ownershipConfirmed, setOwnershipConfirmed] = useState(true);
-  const [isAuthorized, setIsAuthorized] = useState(true);
-  const [credEmail, setCredEmail] = useState("");
-  const [credPassword, setCredPassword] = useState("");
-
   const reload = async () => {
     const [pRes, wRes] = await Promise.all([fetch("/api/projects"), fetch("/api/websites")]);
     const pJson = (await pRes.json()) as { projects?: ProjectRecord[] };
@@ -72,47 +66,14 @@ export function ProjectsClient({
     await reload();
   };
 
-  const createWebsite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    let projectId = siteProjectId || projects[0]?.id;
-    if (!projectId) {
-      const created = await fetch("/api/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "My websites" }),
-      });
-      const body = (await created.json()) as { project?: { id: string }; error?: string };
-      if (!body.project) {
-        setError(body.error ?? "Failed to create website");
-        return;
-      }
-      projectId = body.project.id;
-      setSiteProjectId(projectId);
-    }
-    const res = await fetch("/api/websites", {
-      method: "POST",
+  const removeSignIn = async (id: string) => {
+    if (!window.confirm("Remove the saved test sign-in for this website?")) return;
+    const res = await fetch(`/api/websites/${id}`, {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        projectId,
-        name: siteName,
-        url: siteUrl,
-        ownershipConfirmed,
-        isAuthorized,
-        testCredentials:
-          credEmail || credPassword ? { email: credEmail, password: credPassword } : undefined,
-      }),
+      body: JSON.stringify({ testCredentials: null }),
     });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setError(data.error ?? "Failed to create website");
-      return;
-    }
-    setSiteName("");
-    setSiteUrl("");
-    setCredEmail("");
-    setCredPassword("");
-    setSiteModal(false);
+    if (!res.ok) setError("Could not remove the test sign-in. Try again.");
     await reload();
   };
 
@@ -144,85 +105,79 @@ export function ProjectsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl">Websites</h1>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            The websites you are allowed to test, grouped into projects.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setProjModal(true)}>
-            <FolderPlus className="h-4 w-4" />
-            New Project
-          </Button>
-          <Button
-            onClick={() => {
-              if (!siteProjectId && projects[0]) setSiteProjectId(projects[0].id);
-              setSiteModal(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Website
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Websites"
+        description="The websites you are allowed to test."
+        actions={
+          websites.length > 0 && (
+            <>
+              <Button variant="ghost" onClick={() => setProjModal(true)}>
+                New project
+              </Button>
+              <Button
+                onClick={() => {
+                  if (!siteProjectId && projects[0]) setSiteProjectId(projects[0].id);
+                  setSiteModal(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Add website
+              </Button>
+            </>
+          )
+        }
+      />
 
       {error && (
-        <div className="rounded-[4px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-2.5 text-xs text-[var(--danger)]">
           {error}
         </div>
       )}
 
-      {projects.length === 0 ? (
-        <EmptyState
-          icon={<FolderPlus className="h-5 w-5" />}
-          title="Add your first website"
-          description="Enter its address and confirm you are allowed to test it. You can group websites into projects later."
-          action={
-            <Button onClick={() => setSiteModal(true)}>
-              <Plus className="h-4 w-4" />
-              Add Website
-            </Button>
-          }
-        />
+      {websites.length === 0 && projects.length < 2 ? (
+        <Panel className="max-w-2xl p-6">
+          <h2 className="mb-4 text-base font-semibold">Add your first website</h2>
+          <AddWebsiteForm onAdded={reload} />
+        </Panel>
       ) : (
         <div className="space-y-6">
           {projects.map((project) => {
             const projWebsites = websites.filter((w) => w.project_id === project.id);
             return (
               <Panel key={project.id}>
-                <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
-                  <div>
-                    <h2 className="text-sm font-semibold">{project.name}</h2>
-                    {project.description && (
-                      <p className="text-xs text-[var(--text-muted)]">{project.description}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {projects.length > 1 && (
+                {projects.length > 1 && (
+                  <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
+                    <div>
+                      <h2 className="text-sm font-semibold">{project.name}</h2>
+                      {project.description && (
+                        <p className="text-xs text-[var(--text-muted)]">{project.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {projects.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setSiteProjectId(project.id);
+                            setSiteModal(true);
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add here
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setSiteProjectId(project.id);
-                          setSiteModal(true);
-                        }}
+                        variant="ghost"
+                        onClick={() => deleteProject(project.id)}
+                        title="Delete project"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add here
+                        <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => deleteProject(project.id)}
-                      title="Delete project"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
-                    </Button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {projWebsites.length === 0 ? (
                   <div className="px-5 py-6 text-xs text-[var(--text-muted)]">
@@ -239,23 +194,19 @@ export function ProjectsClient({
                           <div className="flex items-center gap-2">
                             <Globe className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                             <span className="text-sm font-medium">{site.name}</span>
-                            {site.is_authorized ? (
-                              <StatusBadge status="authorized" />
-                            ) : (
-                              <StatusBadge status="read_only" />
-                            )}
+                            {!site.is_authorized && <StatusBadge status="read_only" />}
                             {site.hasCredentials && (
-                              <span className="inline-flex items-center gap-1 rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-xs text-[var(--text-muted)]">
-                                <Lock className="h-2.5 w-2.5" /> Encrypted Creds
-                              </span>
+                              <button type="button" onClick={() => removeSignIn(site.id)} className="text-xs text-[var(--text-muted)] underline hover:text-[var(--danger)]">
+                                Remove test sign-in
+                              </button>
                             )}
                           </div>
-                          <div className="mt-1 truncate font-mono text-xs text-[var(--text-muted)]">
+                          <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
                             {site.url}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Button size="sm" onClick={() => runQuickAudit(site.id)}>
+                          <Button size="sm" variant="secondary" onClick={() => runQuickAudit(site.id)}>
                             <Play className="h-3.5 w-3.5" />
                             Run test
                           </Button>
@@ -319,101 +270,28 @@ export function ProjectsClient({
         open={siteModal}
         onClose={() => setSiteModal(false)}
         title="Add website"
-        description="Only public websites can be added. Form and sign-in tests need you to confirm you own the site."
+        description="Only public websites can be added."
       >
-        <form onSubmit={createWebsite} className="space-y-4">
-          {projects.length > 1 && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">Project</label>
-              <Select
-                value={siteProjectId}
-                onChange={(e) => setSiteProjectId(e.target.value)}
-                required
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
-              Website Name
-            </label>
-            <Input
-              required
-              value={siteName}
-              onChange={(e) => setSiteName(e.target.value)}
-              placeholder="Staging Storefront"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
-              Target URL
-            </label>
-            <Input
-              type="url"
-              required
-              value={siteUrl}
-              onChange={(e) => setSiteUrl(e.target.value)}
-              placeholder="https://staging.example.com"
-            />
-          </div>
-
-          <label className="flex items-start gap-2 rounded-[4px] border border-[var(--border)] bg-[var(--bg-subtle)] p-3 text-xs">
-            <input
-              type="checkbox"
-              checked={ownershipConfirmed && isAuthorized}
-              onChange={(e) => {
-                setOwnershipConfirmed(e.target.checked);
-                setIsAuthorized(e.target.checked);
-              }}
-              className="mt-0.5"
-            />
-            <span className="text-[var(--text-muted)]">
-              <strong className="inline-flex items-center gap-1 text-[var(--text)]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" />
-                Ownership & Authorization Confirmed:
-              </strong>{" "}
-              Enable form validation and test login execution on this website.
-            </span>
+        {projects.length > 1 && (
+          <label className="mb-3 block text-sm font-medium">
+            Project
+            <Select value={siteProjectId} onChange={(e) => setSiteProjectId(e.target.value)} className="mt-1.5">
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
           </label>
-
-          {ownershipConfirmed && isAuthorized && (
-            <div className="grid gap-3 rounded-[4px] border border-[var(--border)] p-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-muted)]">
-                  Test Login Email (optional)
-                </label>
-                <Input
-                  value={credEmail}
-                  onChange={(e) => setCredEmail(e.target.value)}
-                  placeholder="qa@example.com"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-muted)]">
-                  Test Password (encrypted)
-                </label>
-                <Input
-                  type="password"
-                  value={credPassword}
-                  onChange={(e) => setCredPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setSiteModal(false)}>
-              Cancel
-            </Button>
-            <Button type="submit">Add website</Button>
-          </div>
-        </form>
+        )}
+        <AddWebsiteForm
+          projectId={projects.length > 1 ? siteProjectId || projects[0]?.id : projects[0]?.id}
+          existing={websites}
+          onAdded={async () => {
+            setSiteModal(false);
+            await reload();
+          }}
+        />
       </Dialog>
     </div>
   );

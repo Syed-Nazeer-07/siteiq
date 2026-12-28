@@ -17,7 +17,7 @@ export function Button({
   size?: "sm" | "md" | "lg";
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-[3px] font-bold transition-all duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+    "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-150 active:translate-y-[0.5px] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
   const variants = {
     primary: "bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]",
     secondary:
@@ -44,7 +44,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
+        "h-10 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -59,7 +59,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
+        "w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -75,7 +75,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "h-10 w-full rounded-[3px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
+        "h-10 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-none",
         className
       )}
       {...props}
@@ -93,27 +93,21 @@ export function StatusBadge({
   className?: string;
 }) {
   const s = status.toLowerCase();
-  let tone = "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]";
+  let tone = "bg-[var(--surface-muted)] text-[var(--text-muted)]";
   if (["completed", "passed", "healthy", "resolved", "online", "true"].includes(s)) {
-    tone = "border-[var(--success)]/30 bg-[var(--success-soft)] text-[var(--success)]";
+    tone = "bg-[var(--success-soft)] text-[var(--success)]";
   } else if (["running", "queued", "changed", "info"].includes(s)) {
-    tone = "border-[var(--accent)]/30 bg-[var(--accent-soft)] text-[var(--accent)]";
+    tone = "bg-[var(--accent-soft)] text-[var(--accent)]";
   } else if (["paused", "degraded", "medium", "warning"].includes(s)) {
-    tone = "border-[var(--warning)]/30 bg-[var(--warning-soft)] text-[var(--warning)]";
+    tone = "bg-[var(--warning-soft)] text-[var(--warning)]";
   } else if (
     ["failed", "down", "critical", "high", "error", "blocked_by_captcha", "stopped"].includes(s)
   ) {
-    tone = "border-[var(--danger)]/30 bg-[var(--danger-soft)] text-[var(--danger)]";
+    tone = "bg-[var(--danger-soft)] text-[var(--danger)]";
   }
 
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-[2px] border px-2 py-0.5 text-xs font-semibold",
-        tone,
-        className
-      )}
-    >
+    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", tone, className)}>
       {status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}
     </span>
   );
@@ -129,7 +123,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-[4px] border border-[var(--border)] bg-[var(--surface)]",
+        "rounded-xl border border-[var(--border)] bg-[var(--surface)]",
         className
       )}
     >
@@ -139,24 +133,19 @@ export function Panel({
 }
 
 export function EmptyState({
-  icon,
   title,
   description,
   action,
 }: {
-  icon: React.ReactNode;
   title: string;
   description: string;
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]">
-        {icon}
-      </div>
-      <h3 className="text-sm font-medium text-[var(--text)]">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-[var(--text-muted)]">{description}</p>
-      {action && <div className="mt-4">{action}</div>}
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-6 py-8">
+      <h3 className="text-base font-semibold text-[var(--text)]">{title}</h3>
+      <p className="mt-1 max-w-xl text-sm text-[var(--text-muted)]">{description}</p>
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -183,7 +172,7 @@ export function Dialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
