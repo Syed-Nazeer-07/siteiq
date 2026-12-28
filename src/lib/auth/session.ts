@@ -126,7 +126,8 @@ export const getAuthContext = cache(async (req?: Request): Promise<Authenticated
 
   if (!token) return null;
 
-  let user: UserRecord | null = null;
+  let user: UserRecord | null;
+  let workspaces: Array<WorkspaceRecord & { role: WorkspaceRole }>;
 
   if (isSupabaseConfigured()) {
     const client = createClient(
@@ -138,7 +139,7 @@ export const getAuthContext = cache(async (req?: Request): Promise<Authenticated
     if (error || !data.user) return null;
     const authUser = data.user;
 
-    user = await db.getUserById(authUser.id);
+    [user, workspaces] = await Promise.all([db.getUserById(authUser.id), db.listWorkspacesForUser(authUser.id)]);
     if (!user && authUser.email) {
       user = await db.createUser({
         id: authUser.id,
@@ -158,12 +159,13 @@ export const getAuthContext = cache(async (req?: Request): Promise<Authenticated
       await db.deleteSessionByTokenHash(session.token_hash);
       return null;
     }
-    user = await db.getUserById(session.user_id);
+    [user, workspaces] = await Promise.all([
+      db.getUserById(session.user_id),
+      db.listWorkspacesForUser(session.user_id),
+    ]);
   }
 
   if (!user) return null;
-
-  const workspaces = await db.listWorkspacesForUser(user.id);
 
   const activeWorkspace =
     workspaces.find((w) => w.id === workspaceHint) ?? workspaces[0] ?? null;

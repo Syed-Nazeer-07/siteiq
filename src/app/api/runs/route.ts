@@ -75,13 +75,15 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
-  const website = await db.getWebsite(guard.workspaceId, body.websiteId);
+  const periodKey = new Date().toISOString().slice(0, 7);
+  const [website, quota, prevRun] = await Promise.all([
+    db.getWebsite(guard.workspaceId, body.websiteId),
+    db.getOrCreateQuota(guard.workspaceId, periodKey),
+    db.getPreviousCompletedRun(guard.workspaceId, body.websiteId, ""),
+  ]);
   if (!website) {
     return NextResponse.json({ error: "Website not found in workspace" }, { status: 404 });
   }
-
-  const periodKey = new Date().toISOString().slice(0, 7);
-  const quota = await db.getOrCreateQuota(guard.workspaceId, periodKey);
   if (quota.runs_used >= quota.runs_limit) {
     return NextResponse.json(
       { error: `Monthly test run quota (${quota.runs_limit}) exceeded for this workspace.` },
@@ -89,7 +91,6 @@ export async function POST(req: Request) {
     );
   }
 
-  const prevRun = await db.getPreviousCompletedRun(guard.workspaceId, website.id, "");
   const run = await db.createTestRun({
     workspace_id: guard.workspaceId,
     project_id: website.project_id,
@@ -105,15 +106,17 @@ export async function POST(req: Request) {
     max_retries: body.maxRetries,
   });
 
-  await db.incrementQuotaUsage(guard.workspaceId, periodKey, "runs_used");
-  await db.createAuditLog({
-    workspace_id: guard.workspaceId,
-    user_id: guard.auth.user.id,
-    action: "test_run.queued",
-    resource_type: "test_run",
-    resource_id: run.id,
-    metadata_json: { mode: run.mode, targetUrl: run.target_url },
-  });
+  await Promise.all([
+    db.incrementQuotaUsage(guard.workspaceId, periodKey, "runs_used"),
+    db.createAuditLog({
+      workspace_id: guard.workspaceId,
+      user_id: guard.auth.user.id,
+      action: "test_run.queued",
+      resource_type: "test_run",
+      resource_id: run.id,
+      metadata_json: { mode: run.mode, targetUrl: run.target_url },
+    }),
+  ]);
 
   kickQueue();
   return NextResponse.json({ run }, { status: 201 });

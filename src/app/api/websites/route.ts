@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
@@ -49,13 +49,15 @@ export async function POST(req: Request) {
     );
   }
 
-  const ssrf = await validateUrlWithDns(body.url);
+  const db = getDb();
+  const [ssrf, project] = await Promise.all([
+    validateUrlWithDns(body.url),
+    db.getProject(guard.workspaceId, body.projectId),
+  ]);
   if (!ssrf.valid || !ssrf.normalizedUrl) {
     return NextResponse.json({ error: ssrf.reason ?? "Blocked URL" }, { status: 400 });
   }
 
-  const db = getDb();
-  const project = await db.getProject(guard.workspaceId, body.projectId);
   if (!project) {
     return NextResponse.json({ error: "Project not found in workspace" }, { status: 404 });
   }
@@ -87,14 +89,16 @@ export async function POST(req: Request) {
     encrypted_credentials: encrypted,
   });
 
-  await db.createAuditLog({
-    workspace_id: guard.workspaceId,
-    user_id: guard.auth.user.id,
-    action: "website.created",
-    resource_type: "website",
-    resource_id: website.id,
-    metadata_json: { url: website.url, isAuthorized: website.is_authorized },
-  });
+  after(() =>
+    db.createAuditLog({
+      workspace_id: guard.workspaceId,
+      user_id: guard.auth.user.id,
+      action: "website.created",
+      resource_type: "website",
+      resource_id: website.id,
+      metadata_json: { url: website.url, isAuthorized: website.is_authorized },
+    })
+  );
 
   return NextResponse.json({ website: sanitizeWebsite(website) }, { status: 201 });
 }

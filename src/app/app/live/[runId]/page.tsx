@@ -16,15 +16,13 @@ export default async function LiveRunPage({
   let initialData = null;
   if (wsId) {
     const db = getDb();
-    const run = await db.getTestRun(wsId, runId);
-    if (run) {
-      const [steps, findings, screenshots] = await Promise.all([
-        db.listExecutionSteps(wsId, run.id),
-        db.listFindingsForRun(wsId, run.id),
-        db.listScreenshotsForRun(wsId, run.id),
-      ]);
-      initialData = { run, steps, findings, screenshots };
-    }
+    const [run, steps, findings, screenshots] = await Promise.all([
+      db.getTestRun(wsId, runId),
+      db.listExecutionSteps(wsId, runId),
+      db.listFindingsForRun(wsId, runId),
+      db.listScreenshotsForRun(wsId, runId),
+    ]);
+    if (run) initialData = { run, steps, findings, screenshots };
   }
 
   return <LiveExecutionViewer runId={runId} initialData={initialData} />;

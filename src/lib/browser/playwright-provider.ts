@@ -347,6 +347,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     };
     abortSignal?.addEventListener("abort", onAbort, { once: true });
     try {
+      await db.updateTestRun(run.id, { current_action: "Starting the browser" });
       browser = await launchIsolatedBrowser();
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
