@@ -4,7 +4,7 @@
 
 **Test a website in Chromium and see the step where it broke.**
 
-[**Check one page**](https://siteiq-sigma.vercel.app/) · [What it checks](#what-a-browser-test-checks) · [Command line](#command-line) · [Local setup](#local-setup) · [What has been verified](#what-has-been-verified)
+[**Check one page**](https://sitemetric.vercel.app/) · [What it checks](#what-a-browser-test-checks) · [Command line](#command-line) · [Local setup](#local-setup) · [What has been verified](#what-has-been-verified)
 
 </div>
 
@@ -16,7 +16,7 @@ Use a public website you own or have permission to test. Keep private links, cre
 
 | Goal | Where to start | Result |
 | --- | --- | --- |
-| Check one page without an account | Enter its URL on the [homepage](https://siteiq-sigma.vercel.app/) and select **Check my site** | A static check that samples up to 12 links. It does not execute JavaScript, so it cannot find dead buttons. |
+| Check one page without an account | Enter its URL on the [homepage](https://sitemetric.vercel.app/) and select **Check my site** | A static check that samples up to 12 links. It does not execute JavaScript, so it cannot find dead buttons. |
 | Test a site in a browser | Sign in and start a test, or type the steps | **Passed**, **Failed** or **Not fully tested**, with a screenshot for each step. |
 | Test without the app | [The `siteiq` command](#command-line) | An HTML report, with no account or database. |
 | Watch a site | Create a monitor for availability, speed, changes or certificate expiry | Results over time. See [scheduled checks](#how-tests-run) for how often they really run. |
