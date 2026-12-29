@@ -4,13 +4,11 @@
 
 **Test a website in Chromium and see the step where it broke.**
 
-[**Check one page**](https://siteiq-sigma.vercel.app/) · [Local setup](#local-setup) · [How tests run](#how-tests-run) · [Verification](#verification)
+[**Check one page**](https://siteiq-sigma.vercel.app/) · [What it checks](#what-a-browser-test-checks) · [Command line](#command-line) · [Local setup](#local-setup) · [What has been verified](#what-has-been-verified)
 
 </div>
 
-A page can load successfully while its signup button does nothing. SiteIQ uses Playwright to exercise browser flows and capture screenshots, console errors and failed requests so you can investigate the failure.
-
-![SiteIQ showing a browser test and the captured step](docs/screenshots/live-execution.png)
+A page can load successfully while its signup button does nothing. SiteIQ clicks through the site in a real browser, records a screenshot at each step and tells you what failed.
 
 ## Try it
 
@@ -18,21 +16,42 @@ Use a public website you own or have permission to test. Keep private links, cre
 
 | Goal | Where to start | Result |
 | --- | --- | --- |
-| Check one page without an account | Enter its URL on the [homepage](https://siteiq-sigma.vercel.app/) and select **Check my site** | A static page check that samples up to 12 links. It does not execute JavaScript. |
-| Reproduce a bug | Sign in and start a browser test or define a series of steps | A screenshot for each step, with the URL and interaction markers. Playback uses still images. |
-| Track changes | Save a baseline and compare a later snapshot | Review content and screenshot differences side by side. |
-| Monitor a release | Schedule checks for availability, latency or changes | Inspect trends and export findings as PDF or CSV. |
+| Check one page without an account | Enter its URL on the [homepage](https://siteiq-sigma.vercel.app/) and select **Check my site** | A static check that samples up to 12 links. It does not execute JavaScript, so it cannot find dead buttons. |
+| Test a site in a browser | Sign in and start a test, or type the steps | **Passed**, **Failed** or **Not fully tested**, with a screenshot for each step. |
+| Test without the app | [The `siteiq` command](#command-line) | An HTML report, with no account or database. |
+| Watch a site | Create a monitor for availability, speed, changes or certificate expiry | Results over time. See [scheduled checks](#how-tests-run) for how often they really run. |
 
-<details>
-<summary>View the dashboard, comparisons and reports</summary>
+## What a browser test checks
 
-| Test dashboard | Monitoring |
-| --- | --- |
-| ![SiteIQ dashboard](docs/screenshots/dashboard-overview.png) | ![Website monitoring](docs/screenshots/monitoring-view.png) |
-| **Before and after** | **Report history** |
-| ![Page comparison](docs/screenshots/competitor-diff.png) | ![Report comparison](docs/screenshots/reports-compare.png) |
+- **Dead buttons:** buttons that are clicked and change nothing. Pressed only on sites you have marked as yours and authorised, up to 20 per run.
+- **Broken links and images**, pages that fail to load, failed requests and script errors.
+- **Accessibility:** the axe-core WCAG A and AA rules, on the first page.
+- **Layout:** sideways overflow on tablet and phone widths.
+- **Your own steps**, such as `click Get started`, `fill email with test@example.com` or `verify "Terms and Conditions" is shown`. Instructions it cannot follow are listed as not tested, never dropped.
 
-</details>
+A finished run with problems that can be replayed offers **Download Playwright test**. Each test fails while the problem exists and passes once it is fixed. Running it needs `@playwright/test` in your project.
+
+## Command line
+
+The command is not published to npm. The npm package named `siteiq` belongs to someone else, so do not run `npx siteiq`. Build it from this repository:
+
+```bash
+npm install
+npx playwright install chromium
+npm run build:cli
+npm install -g ./cli/siteiq-cli-0.1.0.tgz
+siteiq http://localhost:3000
+```
+
+It writes `siteiq-report/report.html`, plus `siteiq.spec.ts` when a problem can be replayed. On other hosts it only reads the site; add `--own` to press buttons and submit invalid input on a site you may test. `localhost` is treated as yours. Exit codes: `0` passed, `1` problems found, `2` could not test, `3` not fully tested. It needs Node.js 22.13 or later.
+
+## What it does not do
+
+- The automatic scan does not explore your app after signing in.
+- Typed steps understand a set of phrasings, not any English.
+- Buttons with risky or missing names are left unpressed. The risky list is a short set of English phrases, so test a copy of any site that holds real data.
+- The check for a rejected email address recognises English messages, the field being marked invalid, or the browser's own block.
+- Exported tests open each page directly, so a problem that appears only after a click or sign-in may not be reproduced.
 
 ## Local setup
 
@@ -54,7 +73,7 @@ The [queue runner](src/lib/jobs/drain.ts) runs inside the web app by default. To
 
 - **Inline mode** suits a first run. Long browser sessions can hit a hosting provider’s time or memory limits.
 - **Worker mode** needs a running worker to claim queued jobs. If a test stays queued, check the execution mode and worker logs first.
-- **Scheduled checks** need a trigger when the app is idle. Configure `CRON_SECRET` for `/api/cron/tick` or configure the scheduled worker in GitHub Actions.
+- **Scheduled checks** need a trigger when the app is idle. `vercel.json` calls `/api/cron/tick` once a day, which needs `CRON_SECRET`. The GitHub Actions worker runs every 30 minutes only when its Supabase secrets are set. A monitor's shorter interval is not met without a running worker or a more frequent trigger.
 
 ## Architecture
 
@@ -149,9 +168,16 @@ For a dedicated worker, see [worker/index.ts](worker/index.ts). Run `npx tsx wor
 
 Use a staging site with test accounts for state-changing flows. SiteIQ limits outbound destinations and checks redirects. Keep `SITEIQ_ALLOW_LOOPBACK_TEST_HOSTS` unset outside isolated test fixtures. Treat screenshots and exported reports as potentially sensitive.
 
-## Verification
+## What has been verified
 
-Run typechecking, linting, unit tests (covering secret handling, sessions, workspace isolation, SSRF and prompt defence, rate limits, crash recovery and one real browser run, which is skipped where no browser is installed), and production build:
+Checked in December 2026 on Windows 11 ARM64:
+
+- `npm test`: 136 tests pass and 1 is skipped. They drive real Chromium against pages with deliberately broken and working versions of the same feature. Typecheck, lint and production build pass.
+- **Real sites:** only SiteIQ itself, both the deployed site and a local copy. The scan found two false alarms, which were fixed. The button check pressed 14 buttons on each and reported none as dead.
+
+That is one site, so expect false alarms elsewhere and please report them. Not verified: the command on macOS or Linux, and scheduled checks on the hosted site.
+
+To run the checks:
 
 ```bash
 npm run typecheck
@@ -159,6 +185,8 @@ npm run lint
 npm test
 npm run build
 ```
+
+The two end-to-end suites below were not part of the figures above.
 
 Run the local E2E verification suite (isolated from `.env.local` via `SITEIQ_FORCE_LOCAL_DB=1`):
 
