@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { runOutcome } from "@/lib/verdict";
+import { buildPlaywrightTest } from "@/lib/export/playwright-test";
 import { useRouter } from "next/navigation";
-import { Pause, Play, Square } from "lucide-react";
+import { Download, Pause, Play, Square } from "lucide-react";
 import { AppLink } from "@/components/ui/app-link";
 import { BrowserStage } from "@/components/live/browser-stage";
 import { stepName } from "@/components/live/step-names";
@@ -247,6 +248,7 @@ export function LiveExecutionViewer({
 
   const issueList = [...new Map(findings.map((f) => [`${f.title}|${f.description}`, f])).values()];
   const { pages } = pagesSeen(steps);
+  const exportable = !isActive && buildPlaywrightTest(findings).tests > 0;
   const host = URL.canParse(run.target_url) ? new URL(run.target_url).host : run.target_url;
 
   const tabs = [
@@ -276,6 +278,16 @@ export function LiveExecutionViewer({
         </div>
 
         <div className="flex items-center gap-2">
+          {exportable && (
+            <a
+              href={`/api/runs/${run.id}/export`}
+              download
+              className="inline-flex h-9 items-center gap-2 rounded-md border-2 border-[var(--rule,var(--border-strong))] bg-[var(--surface)] px-3 text-[13px] font-bold hover:bg-[var(--surface-muted)]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download Playwright test
+            </a>
+          )}
           {run.status === "running" && (
             <Button size="sm" variant="secondary" disabled={controlPending !== null} onClick={() => sendControl("pause")}>
               <Pause className="h-3.5 w-3.5" />
