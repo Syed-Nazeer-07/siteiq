@@ -16,6 +16,10 @@ const login = (onsubmit: string) =>
 const PAGES: Record<string, string> = {
   "/": `<h1>Home</h1><button onclick="this.after('Menu')">Open menu</button>`,
   "/pricing": `<h1>Pricing</h1>`,
+  "/disguised":
+    `<button value="1" onclick="this.after('Gone')">Delete account</button>` +
+    `<button onclick="this.after('Gone')"><img alt="Delete workspace" src="data:,"></button>` +
+    `<span id="l">Delete project</span><button aria-labelledby="l" onclick="this.after('Gone')">x</button>`,
   "/icons":
     `<button aria-label="Open cart" onclick="this.after('Cart')">+</button>` +
     `<button aria-label="Delete account" onclick="this.after('Gone')">x</button>`,
@@ -150,6 +154,16 @@ describe.skipIf(!findCachedChromiumExecutable())("a scripted run tells the truth
     expect(r.status("safety_guard")).toEqual(["skipped"]);
     expect(r.status("click")).toEqual([]);
   }, 60_000);
+
+  it.each(["account", "workspace", "project"])(
+    "will not press a button that deletes the %s, however it is named",
+    async (thing) => {
+      const r = await run("/disguised", `click ${thing}`);
+      expect(r.status("safety_guard")).toEqual(["skipped"]);
+      expect(r.status("click")).toEqual([]);
+    },
+    60_000
+  );
 
   it("checks links when asked to", async () => {
     const r = await run("/linked", "check for broken links");

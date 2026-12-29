@@ -6,13 +6,14 @@ import { chromium, type Browser, type BrowserContext, type Page, type Response }
 import { analyzeRunFindings } from "@/lib/ai";
 import { checkRobotsTxtAllowed } from "@/lib/competitors/robots";
 import { getDb, type FindingRecord, type FindingSeverity, type RunMetrics, type TestRunRecord } from "@/lib/db";
-import { checkDestructiveElementTarget, checkDestructiveInstruction, isSafeUnpromptedClick } from "@/lib/security/action-guard";
+import { checkDestructiveControl, checkDestructiveInstruction, isSafeUnpromptedControl } from "@/lib/security/action-guard";
 import { decryptSecretJson, redactSecrets } from "@/lib/security/redactor";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
 import { getEgressProxyUrl } from "@/lib/security/egress-proxy";
 import { saveArtifactBuffer } from "@/lib/storage";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
 import { clickAndObserve } from "./click-effect";
+import { controlNames } from "./control-names";
 import { runVerdict } from "@/lib/verdict";
 import {
   aimAt,
@@ -147,6 +148,13 @@ export async function launchIsolatedBrowser(): Promise<Browser> {
     args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", webRtc],
   });
 }
+
+/**
+ * The worker runs under tsx, which wraps named functions in a `__name` helper. Functions
+ * sent into a page keep those calls, so the page needs the helper too. Passed as text so
+ * it is not wrapped itself.
+ */
+const PAGE_NAME_HELPER = "globalThis.__name = (target) => target;";
 
 async function installSsrfGuards(context: BrowserContext): Promise<void> {
   await context.route("**/*", async (route) => {
@@ -400,6 +408,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         userAgent: "SiteIQ-Automated-Tester/1.0 (+https://siteiq.local)",
       });
       await installSsrfGuards(context);
+      await context.addInitScript(PAGE_NAME_HELPER);
 
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
@@ -766,9 +775,12 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         // Follow the link the way a visitor would when it is on screen; otherwise open the address.
         let res: Response | null = null;
         const link = linkFor.get(targetUrl);
-        if (link && !checkDestructiveElementTarget(link.text).blocked) {
+        if (link) {
           const anchor = page.locator(`a[href=${JSON.stringify(link.raw)}]:not([target="_blank"]):visible`).first();
-          if ((await anchor.count().catch(() => 0)) > 0) {
+          if (
+            (await anchor.count().catch(() => 0)) > 0 &&
+            !checkDestructiveControl(await anchor.evaluate(controlNames)).blocked
+          ) {
             const aim = await aimAt(page, anchor);
             if (aim) {
               const frame = await ctx.captureFrame(page, `Before clicking "${link.text || link.raw}"`);
@@ -1066,22 +1078,23 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       Object.assign(metrics, { jsErrors, failedRequests });
     };
     const controls = page.locator("button:visible, [role='button']:visible");
-    const candidates = await controls.evaluateAll((els) =>
-      els.map((el, index) => ({
-        index,
-        label: (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").trim().slice(0, 80),
-        skip:
+    const skipped = await controls.evaluateAll((els) =>
+      els.map(
+        (el) =>
           Boolean(el.closest("form")) ||
-          el.matches(":disabled, [aria-disabled='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current]"),
-      }))
+          el.matches(":disabled, [aria-disabled='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current]")
+      )
     );
 
     let pressed = 0;
     let dead = 0;
-    for (const { index, label, skip } of candidates) {
+    for (const [index, skip] of skipped.entries()) {
       if (pressed >= MAX_BUTTON_CHECKS || Date.now() > deadline || (await halted())) break;
-      if (skip || !isSafeUnpromptedClick(label)) continue;
+      if (skip) continue;
       try {
+        const names = await controls.nth(index).evaluate(controlNames);
+        if (!isSafeUnpromptedControl(names)) continue;
+        const label = names[0]!.slice(0, 80);
         // Start each press from a fresh page, so an earlier one cannot change the result.
         if (pressed > 0) await reload();
         const effect = await clickAndObserve(page, controls.nth(index));
@@ -1450,6 +1463,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         userAgent: "SiteIQ-Competitor-Monitor/1.0 (+https://siteiq.local)",
       });
       await installSsrfGuards(context);
+      await context.addInitScript(PAGE_NAME_HELPER);
 
       const page = await context.newPage();
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });

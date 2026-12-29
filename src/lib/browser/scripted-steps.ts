@@ -1,8 +1,9 @@
 import type { BrowserContext, Locator, Page, Response } from "playwright";
 import { getDb, type RunMetrics, type TestRunRecord } from "@/lib/db";
-import { checkDestructiveElementTarget } from "@/lib/security/action-guard";
+import { checkDestructiveControl, checkDestructiveElementTarget } from "@/lib/security/action-guard";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
 import { clickAndObserve } from "./click-effect";
+import { controlNames } from "./control-names";
 import { findControl, findEmailField, findField } from "./locate";
 import type { CompiledStepAction } from "./nl-compiler";
 import {
@@ -51,17 +52,13 @@ async function refuseRisky(
   recordStep: RecordStep,
   took: () => number
 ): Promise<boolean> {
-  const name = await locator.evaluate((el) =>
-    (el.getAttribute("aria-label") || (el as HTMLInputElement).value || el.textContent || el.getAttribute("title") || "")
-      .trim()
-  );
-  const safety = checkDestructiveElementTarget(name);
+  const safety = checkDestructiveControl(await locator.evaluate(controlNames));
   if (!safety.blocked) return false;
   await recordStep({
     action: "safety_guard",
     target: asked,
     status: "skipped",
-    detail: `"${asked}" matched "${name.slice(0, 80)}". ${safety.reason}`,
+    detail: `"${asked}" matched "${safety.name!.slice(0, 80)}". ${safety.reason}`,
     durationMs: took(),
   });
   return true;
