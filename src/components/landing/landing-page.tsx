@@ -11,7 +11,6 @@ const WRAP = "mx-auto w-full max-w-[86rem] px-5 sm:px-8";
 const NAV = [
   { href: "#testing", label: "Testing" },
   { href: "#monitoring", label: "Monitoring" },
-  { href: "#competitors", label: "Competitors" },
   { href: "#faq", label: "Questions" },
 ];
 
@@ -132,7 +131,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
           <Row
             id="monitoring"
             title="Monitoring"
-            body="Find out when your site goes down, slows down, changes, or its certificate is about to expire. Checks run on a schedule."
+            body="Find out if your site is down, slow, changed, or its certificate is about to expire. Scheduled checks run at most about once a day."
           >
             <p className="mb-2 text-sm text-[var(--text-subtle)]">Example response times</p>
             <div className="flex h-20 items-end gap-[3px]" aria-hidden="true">
@@ -145,16 +144,6 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
               ))}
             </div>
             <Line label="One slow response" value="flagged" />
-          </Row>
-          <Row
-            id="competitors"
-            title="Competitors"
-            body="Save snapshots of public competitor pages and see pricing, feature and message changes side by side. Robots rules are respected."
-          >
-            <p className="mb-1 text-sm text-[var(--text-subtle)]">Example change</p>
-            <Line label="Pro plan, before" value={<span className="strike">$19</span>} />
-            <Line label="Pro plan, after" value="$24" className="text-[var(--accent)]" />
-            <Line label="Annual billing" value="added" />
           </Row>
           <Row
             id="reports"

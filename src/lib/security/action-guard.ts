@@ -54,9 +54,37 @@ export function checkDestructiveElementTarget(labelOrSelector: string): Destruct
     if (pat.test(normalized)) {
       return {
         blocked: true,
-        reason: `Target "${normalized}" matches a protected destructive action selector.`,
+        reason: `Target "${normalized.slice(0, 80)}" matches a protected destructive action selector.`,
       };
     }
   }
   return { blocked: false };
+}
+
+/** Blocks a control when any of the names it goes by is destructive. */
+export function checkDestructiveControl(names: string[]): DestructiveActionCheck & { name?: string } {
+  for (const name of names) {
+    const check = checkDestructiveElementTarget(name);
+    if (check.blocked) return { ...check, name };
+  }
+  return { blocked: false };
+}
+
+/**
+ * Words that stop the automatic scan from pressing a control. Far stricter than the
+ * patterns above: nobody asked for these clicks, so skipping a harmless button is
+ * cheaper than pressing a harmful one.
+ */
+const UNPROMPTED_CLICK_RISK =
+  /\b(delete|remove|destroy|erase|clear|reset|log ?out|sign ?out|pay|buy|purchase|order|checkout|subscribe|unsubscribe|send|submit|publish|post|share|invite|confirm|approve|reject|cancel|deactivate|disable|archive|revoke|disconnect|unlink|upgrade|downgrade|download|install|save)\b/i;
+
+export function isSafeUnpromptedClick(label: string): boolean {
+  const name = label.trim();
+  // A control with no name could do anything.
+  return name.length > 0 && !UNPROMPTED_CLICK_RISK.test(name) && !checkDestructiveElementTarget(name).blocked;
+}
+
+/** The automatic scan needs a control to have a name, and every name it has to be harmless. */
+export function isSafeUnpromptedControl(names: string[]): boolean {
+  return names.length > 0 && names.every(isSafeUnpromptedClick);
 }

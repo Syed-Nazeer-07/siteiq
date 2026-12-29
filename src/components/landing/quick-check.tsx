@@ -169,7 +169,7 @@ export function QuickCheck({ isAuthenticated }: { isAuthenticated: boolean }) {
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
       <div id="check" className="enter scroll-mt-28" style={{ ["--delay" as string]: "300ms" }}>
         <p className="max-w-md text-xl leading-snug">
-          SiteIQ tests your website in a real browser, keeps watching it afterwards, and tells you what to fix.
+          SiteIQ tests your website in a real browser, checks on it on a schedule if you ask, and tells you what to fix.
         </p>
         <form
           onSubmit={(e) => {

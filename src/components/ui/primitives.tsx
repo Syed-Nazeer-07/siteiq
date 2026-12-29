@@ -98,7 +98,7 @@ export function StatusBadge({
     tone = "bg-[var(--success-soft)] text-[var(--success)]";
   } else if (["running", "queued", "changed", "info"].includes(s)) {
     tone = "bg-[var(--accent-soft)] text-[var(--accent)]";
-  } else if (["paused", "degraded", "medium", "warning"].includes(s)) {
+  } else if (["paused", "degraded", "medium", "warning", "incomplete"].includes(s)) {
     tone = "bg-[var(--warning-soft)] text-[var(--warning)]";
   } else if (
     ["failed", "down", "critical", "high", "error", "blocked_by_captcha", "stopped"].includes(s)
@@ -108,7 +108,7 @@ export function StatusBadge({
 
   return (
     <span className={cn("inline-flex items-center rounded-[3px] px-2 py-0.5 text-xs font-bold", tone, className)}>
-      {status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}
+      {s === "incomplete" ? "Not fully tested" : status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}
     </span>
   );
 }

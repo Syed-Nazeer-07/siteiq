@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { runOutcome } from "@/lib/verdict";
+import { SignInPrompt } from "@/components/live/sign-in-prompt";
+import { buildPlaywrightTest } from "@/lib/export/playwright-test";
 import { useRouter } from "next/navigation";
-import { Pause, Play, Square } from "lucide-react";
+import { Download, Pause, Play, Square } from "lucide-react";
 import { AppLink } from "@/components/ui/app-link";
 import { BrowserStage } from "@/components/live/browser-stage";
 import { stepName } from "@/components/live/step-names";
@@ -28,7 +31,15 @@ const ACTIVE = new Set(["queued", "running", "paused"]);
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 
 /** The same problem on several pages is one thing to fix, so show it once. */
-function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isActive: boolean }) {
+function FindingsList({
+  findings,
+  isActive,
+  untested,
+}: {
+  findings: FindingRecord[];
+  isActive: boolean;
+  untested: number;
+}) {
   const groups = new Map<string, FindingRecord[]>();
   for (const f of findings) {
     const key = `${f.title}|${f.description}`;
@@ -42,6 +53,12 @@ function FindingsList({ findings, isActive }: { findings: FindingRecord[]; isAct
       <h2 className="border-b-2 border-[var(--rule)] px-4 py-3 text-xl">
         {sorted.length === 1 ? "1 issue to fix" : `${sorted.length} issues to fix`}
       </h2>
+      {untested > 0 && (
+        <p className="border-b border-[var(--border)] bg-[var(--warning-soft)] px-4 py-3 text-sm">
+          {untested === 1 ? "1 step was" : `${untested} steps were`} not tested. Look for &quot;Skipped&quot; in the step list to
+          see why.
+        </p>
+      )}
       {sorted.length === 0 ? (
         <p className="p-4 text-sm text-[var(--text-muted)]">
           {isActive ? "Nothing found so far. Issues appear here as SiteIQ finds them." : "No issues found in this run."}
@@ -232,6 +249,7 @@ export function LiveExecutionViewer({
 
   const issueList = [...new Map(findings.map((f) => [`${f.title}|${f.description}`, f])).values()];
   const { pages } = pagesSeen(steps);
+  const exportable = !isActive && buildPlaywrightTest(findings).tests > 0;
   const host = URL.canParse(run.target_url) ? new URL(run.target_url).host : run.target_url;
 
   const tabs = [
@@ -248,7 +266,7 @@ export function LiveExecutionViewer({
             {isActive ? "Testing" : "Test of"} {host}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <StatusBadge status={run.status} />
+            <StatusBadge status={runOutcome(run)} />
             {isActive && steps.length > 0 && (
               <span className="rounded-[3px] bg-[var(--highlight)] px-2 py-0.5 text-xs font-extrabold text-[#0c2226]">Step {steps.length}</span>
             )}
@@ -261,6 +279,16 @@ export function LiveExecutionViewer({
         </div>
 
         <div className="flex items-center gap-2">
+          {exportable && (
+            <a
+              href={`/api/runs/${run.id}/export`}
+              download
+              className="inline-flex h-9 items-center gap-2 rounded-md border-2 border-[var(--rule,var(--border-strong))] bg-[var(--surface)] px-3 text-[13px] font-bold hover:bg-[var(--surface-muted)]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download Playwright test
+            </a>
+          )}
           {run.status === "running" && (
             <Button size="sm" variant="secondary" disabled={controlPending !== null} onClick={() => sendControl("pause")}>
               <Pause className="h-3.5 w-3.5" />
@@ -308,6 +336,7 @@ export function LiveExecutionViewer({
           </Button>
         </div>
       )}
+      {run.status === "completed" && metrics?.signInPage && !metrics.signedIn && <SignInPrompt run={run} />}
       {isActive && (
         <p className="border-l-8 border-[var(--highlight)] bg-[var(--bg-subtle)] px-4 py-2.5 text-base" aria-live="polite">
           <span className="font-extrabold">Now: </span>
@@ -398,7 +427,11 @@ export function LiveExecutionViewer({
                       onClick={() => choose(step.id)}
                       aria-current={frame?.id === step.id ? "step" : undefined}
                       className={`w-full rounded-[3px] border-l-[6px] px-3 py-2 text-left ${
-                        step.status === "failed" ? "border-[var(--spark)]" : "border-[var(--accent)]"
+                        step.status === "failed"
+                          ? "border-[var(--spark)]"
+                          : step.status === "skipped"
+                            ? "border-[var(--warning)]"
+                            : "border-[var(--accent)]"
                       } ${on ? "bg-[var(--highlight)] text-[#0c2226]" : "hover:bg-[var(--surface-muted)]"}`}
                     >
                       <span className="flex items-baseline justify-between gap-2">
@@ -439,7 +472,13 @@ export function LiveExecutionViewer({
       </div>
 
       <div id="run-output" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === "issues" && <FindingsList findings={findings} isActive={isActive} />}
+        {tab === "issues" && (
+          <FindingsList
+            findings={findings}
+            isActive={isActive}
+            untested={steps.filter((s) => s.status === "skipped").length}
+          />
+        )}
 
         {tab === "screenshots" &&
           (withFrames.length === 0 ? (

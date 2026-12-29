@@ -151,6 +151,12 @@ export interface RunMetrics {
   redirectsDetected?: number;
   /** Linked pages left out because the run was close to its time limit. */
   pagesSkippedForTime?: number;
+  /** A sign-in form the run came across, so the results can ask for a test account. */
+  signInPage?: string;
+  /** Unset when no sign-in was tried. */
+  signedIn?: boolean;
+  /** Set when a run finishes; see lib/verdict. */
+  verdict?: "passed" | "failed" | "incomplete";
 }
 
 export interface TestRunRecord {

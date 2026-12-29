@@ -9,6 +9,7 @@ import { TrendLineChart, type ChartPoint } from "@/components/charts/interactive
 import { Button, EmptyState, Panel, Select, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDate, formatUtcDateTime, formatUtcTime } from "@/lib/format-date";
 import type { FindingRecord, TestRunRecord } from "@/lib/db/types";
+import { runOutcome } from "@/lib/verdict";
 
 interface RunComparePayload {
   baseRun: TestRunRecord;
@@ -33,9 +34,10 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
       return;
     }
     try {
-      const r = await fetch(`/api/runs?status=${encodeURIComponent(nextStatus)}&limit=50`);
+      // Filtered here, on the word shown: a failed test is stored as a completed run.
+      const r = await fetch("/api/runs?limit=50");
       const d = (await r.json()) as { items?: TestRunRecord[] };
-      setRuns(d.items ?? []);
+      setRuns((d.items ?? []).filter((run) => runOutcome(run) === nextStatus));
     } catch {
       // Keep current list on transient error
     }
@@ -75,8 +77,9 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
           className="w-44"
         >
           <option value="">All statuses</option>
-          <option value="completed">Completed</option>
+          <option value="passed">Passed</option>
           <option value="failed">Failed</option>
+          <option value="incomplete">Not fully tested</option>
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
         </Select>
@@ -193,7 +196,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                 <tr key={run.id} className="hover:bg-[var(--bg-subtle)]">
                   <td className="px-3 py-3 sm:px-4">
                     <div className="flex items-center gap-1.5">
-                      <StatusBadge status={run.status} />
+                      <StatusBadge status={runOutcome(run)} />
                       {run.regression_detected && <StatusBadge status="regression" />}
                     </div>
                   </td>

@@ -30,6 +30,7 @@ export function AddWebsiteForm({
   submitLabel = "Add website",
   large = false,
   projectId: intoProject,
+  askSignIn = true,
 }: {
   onAdded: (website: AddedWebsite) => void | Promise<void>;
   /** An address already saved is reused instead of being added twice. */
@@ -37,6 +38,8 @@ export function AddWebsiteForm({
   submitLabel?: string;
   large?: boolean;
   projectId?: string;
+  /** Off where the results ask for the test account instead, once a sign-in page is found. */
+  askSignIn?: boolean;
 }) {
   const id = useId();
   const [url, setUrl] = useState("");
@@ -129,7 +132,7 @@ export function AddWebsiteForm({
             I own this website or have permission to test it.
           </label>
           <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="font-medium text-[var(--accent)] hover:underline">
-            {more ? "Fewer options" : "Name or test sign-in"}
+            {more ? "Fewer options" : askSignIn ? "Name or test sign-in" : "Name it"}
           </button>
         </div>
       )}
@@ -140,18 +143,22 @@ export function AddWebsiteForm({
             Name <span className="font-normal text-[var(--text-subtle)]">(left empty, we use the site&apos;s own name)</span>
             <Input value={name} onChange={(e) => setName(e.target.value)} className="mt-1.5" />
           </label>
-          <p className="text-sm text-[var(--text-muted)] sm:col-span-2">
-            To test signing in, give a test account made for this. Never your own password.
-          </p>
-          {/* Names and hints chosen so the browser does not fill in the person's own sign-in. */}
-          <label className="block text-sm font-medium">
-            Test account email
-            <Input name="test-account" autoComplete="off" data-1p-ignore data-lpignore="true" value={login} onChange={(e) => setLogin(e.target.value)} className="mt-1.5" />
-          </label>
-          <label className="block text-sm font-medium">
-            Test account password
-            <Input name="test-account-secret" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" value={secret} onChange={(e) => setSecret(e.target.value)} className="mt-1.5" />
-          </label>
+          {askSignIn && (
+            <>
+              <p className="text-sm text-[var(--text-muted)] sm:col-span-2">
+                To test signing in, give a test account made for this. Never your own password.
+              </p>
+              {/* Names and hints chosen so the browser does not fill in the person's own sign-in. */}
+              <label className="block text-sm font-medium">
+                Test account email
+                <Input name="test-account" autoComplete="off" data-1p-ignore data-lpignore="true" value={login} onChange={(e) => setLogin(e.target.value)} className="mt-1.5" />
+              </label>
+              <label className="block text-sm font-medium">
+                Test account password
+                <Input name="test-account-secret" type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" value={secret} onChange={(e) => setSecret(e.target.value)} className="mt-1.5" />
+              </label>
+            </>
+          )}
         </div>
       )}
 

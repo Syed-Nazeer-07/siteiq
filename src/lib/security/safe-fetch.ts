@@ -2,7 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import zlib from "node:zlib";
-import { resolvePublicHost, validateUrlSyntax } from "./url-validator";
+import { pinnedConnection, validateUrlSyntax } from "./url-validator";
 
 export interface SafeResponse {
   status: number;
@@ -22,14 +22,16 @@ interface SafeFetchOptions {
   maxBytes?: number;
 }
 
-function requestOnce(url: URL, address: string, options: Required<SafeFetchOptions>, deadline: number) {
+type Pinned = Awaited<ReturnType<typeof pinnedConnection>>;
+
+function requestOnce(url: URL, pinned: Pinned, options: Required<SafeFetchOptions>, deadline: number) {
   return new Promise<{ status: number; headers: http.IncomingHttpHeaders; buffer: Buffer }>(
     (resolve, reject) => {
       const transport = url.protocol === "https:" ? https : http;
       const hostname = url.hostname.replace(/^\[|\]$/g, "");
       const req = transport.request(
         {
-          host: address,
+          ...pinned,
           servername: net.isIP(hostname) ? undefined : hostname,
           port: url.port || (url.protocol === "https:" ? 443 : 80),
           method: options.method,
@@ -98,8 +100,7 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
     const check = validateUrlSyntax(current);
     if (!check.valid || !check.normalizedUrl) throw new Error(check.reason ?? "Blocked URL");
     const url = new URL(check.normalizedUrl);
-    const address = await resolvePublicHost(url.hostname);
-    const res = await requestOnce(url, address, opts, deadline);
+    const res = await requestOnce(url, await pinnedConnection(url.hostname), opts, deadline);
     const location = res.headers.location;
 
     if (res.status >= 300 && res.status < 400 && location) {

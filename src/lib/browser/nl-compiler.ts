@@ -15,151 +15,128 @@ export type CompiledStepAction =
 
 export interface CompilationResult {
   steps: CompiledStepAction[];
+  /** Parts of the request that match no action. They are reported, never silently dropped. */
+  notUnderstood: string[];
   blockedReason?: string;
 }
 
-export function compileNaturalLanguageTest(
-  prompt: string,
-  baseUrl: string
-): CompilationResult {
+const VERBS =
+  "open|visit|load|go|navigate|click|press|tap|fill|type|enter|check|verify|assert|confirm|make|ensure|expect|" +
+  "test|run|audit|log|sign|take|capture|add|submit|select|search|scroll|see|wait|inspect|put|look|find|scan";
+
+/** Commas, sentence ends, and "and"/"then" only where another action follows. */
+const SEPARATOR = new RegExp(
+  `[;,\\n]+|[.!?]+(?=\\s|$)|\\s+(?:and\\s+then|and|then)\\s+(?=(?:(?:then|also)\\s+)?(?:${VERBS})\\b)`,
+  "i"
+);
+
+const QUOTED = /(^|[\s(])("[^"\n]*"|“[^”\n]*”|'[^'\n]*'(?=$|[\s).,;!?]))/g;
+
+const FILLER = /^(?:(?:and|then|also|first|next|finally|lastly|please|after that)\b[\s,]*)+/i;
+
+const OPEN_HOME = /^(?:open|visit|load|go to)\s+(?:(?:my|the|this|our)\s+)?(?:website|site|home\s?page|home|url|page)$/i;
+const IT_WORKS = /^(?:verify|check|confirm|make sure|ensure)\s+(?:that\s+)?it\s+(?:works|does something)$/i;
+const ASSERT_TEXT =
+  /^(?:verify|assert|confirm|check|make sure|ensure|expect|see)\s+(?:that\s+)?(?:(?:the\s+)?(?:page\s+(?:shows|contains|says|has)|text|heading)\s+)?(\0\d+\0)(?:\s+(?:is\s+)?(?:visible|shown|displayed|present|on the page)|\s+appears)?$/i;
+const MENTIONS_EMAIL_CHECK = /\b(?:invalid|bad|wrong)\s+e-?mail\b|\be-?mail\s+validation\b|\bvalidates?\b.*\be-?mails?\b/i;
+const EMAIL_CHECK_OPENING = /^(?:check|verify|test|confirm|make sure|ensure|the|whether|submit|enter|type|try)\b/i;
+const FILL_WITH = /^(?:fill(?:\s+(?:in|out))?|enter|type)\s+(?:the\s+)?(.+?)\s+with\s+(.+)$/i;
+const TYPE_INTO = /^(?:type|enter|put|fill in)\s+(.+?)\s+(?:into|in)\s+(?:the\s+)?(.+)$/i;
+const CLICK = /^(?:click|press|tap)(?:\s+on)?\s+(?:the\s+)?(.+?)(?:\s+(?:button|link|cta))?(?:\s+works)?$/i;
+const CONTROL_WORKS =
+  /^(?:verify|check|test|confirm|make sure|ensure)\s+(?:that\s+)?(?:the\s+)?(.+?)\s+(?:button|link|cta)(?:\s+(?:works|is working|does something))?$/i;
+const NAVIGATE =
+  /^(?:navigate|go|open|visit|load)\s+(?:to\s+)?(?:the\s+)?(\S+|[\w\- ]+?(?=\s+page$))(?:\s+page)?$/i;
+const LOG_IN =
+  /^(?:(?:check|verify|test)\s+(?:that\s+)?(?:the\s+)?)?(?:log\s?in|sign\s?in)(?:\s+(?:flow|form|works|with\s+(?:(?:the|my)\s+)?(?:(?:saved|test)\s+)?(?:account|credentials|sign-?in)))*$/i;
+const LINKS =
+  /^(?:(?:check|verify|test|audit|find|look|scan|run)\s+)?(?:for\s+)?(?:(?:all|the|a)\s+)*(?:broken\s+)?(?:links?|images?)(?:\s+and\s+(?:broken\s+)?(?:links?|images?))?(?:\s+(?:audit|check|work|are working))?$/i;
+const RESPONSIVE =
+  /^(?:(?:check|verify|test|audit|run|inspect)\s+)?(?:(?:the|a|for)\s+)*(?:responsive(?:ness)?|mobile|tablet|phone)(?:\s+and\s+(?:mobile|tablet|phone))?(?:\s+(?:layouts?|design|views?|audit|check))*(?:\s+on\s+(?:mobile|tablet|phones?)(?:\s+and\s+(?:mobile|tablet|phones?))?)?$/i;
+const ACCESSIBILITY =
+  /^(?:(?:check|verify|test|audit|run)\s+)?(?:(?:the|an?|for)\s+)*(?:accessibility|a11y|wcag)(?:\s+(?:audit|check|checks|issues))*$/i;
+const SCREENSHOT = /^(?:(?:take|capture)\s+)?(?:a\s+)?screenshot$|^capture(?:\s+(?:the\s+)?(?:page|screen|result))?$/i;
+
+/** Cuts a request into clauses. Quoted text is set aside first, so it is never cut or read as a command. */
+function splitClauses(prompt: string) {
+  const quotes: string[] = [];
+  const masked = prompt.replace(QUOTED, (_match, before: string, quoted: string) => {
+    quotes.push(quoted);
+    return `${before}\0${quotes.length - 1}\0`;
+  });
+  const restore = (text: string) => text.replace(/\0(\d+)\0/g, (_m, i: string) => quotes[Number(i)]!);
+  const clauses = masked
+    .split(SEPARATOR)
+    .map((c) => c.trim().replace(FILLER, ""))
+    .filter(Boolean);
+  return { clauses, restore };
+}
+
+export function compileNaturalLanguageTest(prompt: string, baseUrl: string): CompilationResult {
   const safety = checkDestructiveInstruction(prompt);
   if (safety.blocked) {
-    return { steps: [], blockedReason: safety.reason };
+    return { steps: [], notUnderstood: [], blockedReason: safety.reason };
   }
 
-  const clauses = prompt
-    .split(/(?:,|;|\band\b|\bthen\b|\n|\.)+/i)
-    .map((c) => c.trim())
-    .filter((c) => c.length > 2);
-
+  const { clauses, restore } = splitClauses(prompt);
+  const unquote = (text: string) => restore(text.trim()).replace(/^["'“]|["'”]$/g, "").trim();
   const steps: CompiledStepAction[] = [
-    {
-      type: "goto",
-      target: baseUrl,
-      description: `Open target website ${baseUrl}`,
-    },
+    { type: "goto", target: baseUrl, description: `Open target website ${baseUrl}` },
   ];
+  const notUnderstood: string[] = [];
 
   for (const clause of clauses) {
-    const lower = clause.toLowerCase();
+    let match: RegExpMatchArray | null;
 
-    if (/^(open|visit|load)\s+(my\s+)?(website|site|homepage|home\s*page|url)/i.test(lower)) {
-      continue;
-    }
+    if (OPEN_HOME.test(clause)) continue;
+    // The click before it is already judged by whether anything happened.
+    if (IT_WORKS.test(clause) && steps.at(-1)?.type === "click") continue;
 
-    // Invalid email / registration validation check
-    if (
-      (lower.includes("invalid email") || lower.includes("email validation") || lower.includes("validates")) &&
-      (lower.includes("form") || lower.includes("registration") || lower.includes("signup") || lower.includes("sign up"))
-    ) {
+    if ((match = clause.match(ASSERT_TEXT))) {
+      const expected = unquote(match[1]!);
+      steps.push({ type: "assert_text", expected, description: `Verify text "${expected}" is visible` });
+    } else if (MENTIONS_EMAIL_CHECK.test(clause) && EMAIL_CHECK_OPENING.test(clause)) {
       steps.push({
         type: "check_email_validation",
-        description: "Test registration/signup form validation against an invalid email address",
+        description: "Test form validation against an invalid email address",
       });
-      continue;
-    }
-
-    // Navigate to specific page e.g. "navigate to the pricing page" or "go to /pricing"
-    const navMatch = clause.match(
-      /(?:navigate|go|open|visit)\s+(?:to\s+)?(?:the\s+)?(["']?[\w\-/]+["']?)(?:\s+page)?/i
-    );
-    if (navMatch?.[1]) {
-      const keyword = navMatch[1].replace(/^["']|["']$/g, "");
-      if (keyword.toLowerCase() !== "website" && keyword.toLowerCase() !== "site") {
-        steps.push({
-          type: "navigate_link",
-          keyword,
-          description: `Navigate to "${keyword}" page`,
-        });
-        continue;
-      }
-    }
-
-    // Verify/click button
-    const btnMatch = clause.match(
-      /(?:verify|check|click|press|tap)\s+(?:that\s+)?(?:the\s+)?(["']?[\w\s\-]+["']?)\s+(?:button|link|cta)(?:\s+works)?/i
-    );
-    if (btnMatch?.[1]) {
-      const target = btnMatch[1].replace(/^["']|["']$/g, "").trim();
+    } else if ((match = clause.match(FILL_WITH)) || (match = clause.match(TYPE_INTO))) {
+      const into = !FILL_WITH.test(clause);
+      const target = unquote(match[into ? 2 : 1]!).replace(/\s+(?:field|box|input)$/i, "");
+      const value = unquote(match[into ? 1 : 2]!);
+      steps.push({ type: "fill", target, value, description: `Fill "${target}"` });
+    } else if (LINKS.test(clause)) {
+      steps.push({ type: "audit_links", description: "Verify links and images on the current page" });
+    } else if (RESPONSIVE.test(clause)) {
+      steps.push({ type: "audit_responsive", description: "Inspect desktop, tablet, and mobile layout" });
+    } else if (ACCESSIBILITY.test(clause)) {
+      steps.push({ type: "audit_accessibility", description: "Run accessibility checks" });
+    } else if (SCREENSHOT.test(clause)) {
+      steps.push({ type: "screenshot", label: "User requested screenshot", description: "Capture a screenshot" });
+    } else if (LOG_IN.test(clause)) {
+      steps.push({ type: "login_flow", description: "Test sign-in with the saved test account" });
+    } else if ((match = clause.match(CLICK) ?? clause.match(CONTROL_WORKS))) {
+      const target = unquote(match[1]!);
       const targetSafety = checkDestructiveElementTarget(target);
       if (targetSafety.blocked) {
-        return { steps: [], blockedReason: targetSafety.reason };
+        return { steps: [], notUnderstood: [], blockedReason: targetSafety.reason };
       }
-      steps.push({
-        type: "click",
-        target,
-        description: `Click and verify "${target}" control`,
-      });
-      continue;
-    }
-
-    // Fill input: "fill email with test@example.com" / "enter foo into bar"
-    const fillMatch = clause.match(
-      /(?:fill|type|enter)\s+["']?([^"']+?)["']?\s+(?:with|into)\s+["']?([^"']+)["']?/i
-    );
-    if (fillMatch?.[1] && fillMatch[2]) {
-      steps.push({
-        type: "fill",
-        target: fillMatch[1].trim(),
-        value: fillMatch[2].trim(),
-        description: `Fill "${fillMatch[1].trim()}"`,
-      });
-      continue;
-    }
-
-    // Login flow
-    if (lower.includes("login") || lower.includes("sign in") || lower.includes("log in")) {
-      steps.push({
-        type: "login_flow",
-        description: "Test authorized login flow using stored workspace test credentials",
-      });
-      continue;
-    }
-
-    // Audits
-    if (lower.includes("broken link") || lower.includes("links")) {
-      steps.push({
-        type: "audit_links",
-        description: "Verify links and buttons on current page",
-      });
-      continue;
-    }
-
-    if (lower.includes("responsive") || lower.includes("mobile") || lower.includes("tablet")) {
-      steps.push({
-        type: "audit_responsive",
-        description: "Inspect desktop, tablet, and mobile responsive layout",
-      });
-      continue;
-    }
-
-    if (lower.includes("accessibility") || lower.includes("a11y") || lower.includes("wcag")) {
-      steps.push({
-        type: "audit_accessibility",
-        description: "Run WCAG accessibility DOM checks",
-      });
-      continue;
-    }
-
-    // Assert visible text: "verify X is visible" / "check that X appears"
-    const assertMatch = clause.match(
-      /(?:verify|assert|confirm|check)\s+(?:that\s+)?["']([^"']+)["']/i
-    );
-    if (assertMatch?.[1]) {
-      steps.push({
-        type: "assert_text",
-        expected: assertMatch[1],
-        description: `Verify text "${assertMatch[1]}" is visible`,
-      });
-      continue;
-    }
-
-    if (lower.includes("screenshot") || lower.includes("capture")) {
-      steps.push({
-        type: "screenshot",
-        label: "User requested screenshot",
-        description: "Capture viewport screenshot",
-      });
+      steps.push({ type: "click", target, description: `Click and verify "${target}" control` });
+    } else if ((match = clause.match(NAVIGATE))) {
+      const where = unquote(match[1]!);
+      if (!/^(?:\/|https?:)/i.test(where)) {
+        steps.push({ type: "navigate_link", keyword: where, description: `Navigate to "${where}" page` });
+        continue;
+      }
+      // An address is opened as written, but never on another site.
+      const url = URL.canParse(where, baseUrl) ? new URL(where, baseUrl) : null;
+      if (url && url.origin === new URL(baseUrl).origin) {
+        steps.push({ type: "goto", target: url.toString(), description: `Open ${url.pathname}` });
+      } else {
+        notUnderstood.push(restore(clause));
+      }
+    } else {
+      notUnderstood.push(restore(clause));
     }
   }
 
@@ -172,5 +149,5 @@ export function compileNaturalLanguageTest(
     });
   }
 
-  return { steps };
+  return { steps, notUnderstood };
 }
