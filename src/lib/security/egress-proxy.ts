@@ -1,7 +1,7 @@
 import http from "node:http";
 import net from "node:net";
 import type { Duplex } from "node:stream";
-import { resolvePublicHost } from "./url-validator";
+import { pinnedConnection } from "./url-validator";
 
 /**
  * Local forward proxy that every test browser is routed through. It resolves each
@@ -13,10 +13,9 @@ function createEgressProxy(): http.Server {
     try {
       const target = new URL(req.url ?? "");
       if (target.protocol !== "http:") throw new Error("Unsupported protocol");
-      const address = await resolvePublicHost(target.hostname);
       const upstream = http.request(
         {
-          host: address,
+          ...(await pinnedConnection(target.hostname)),
           port: target.port || 80,
           method: req.method,
           path: `${target.pathname}${target.search}`,
@@ -39,8 +38,8 @@ function createEgressProxy(): http.Server {
     client.on("error", () => client.destroy());
     try {
       const target = new URL(`http://${req.url}`);
-      const address = await resolvePublicHost(target.hostname);
-      const upstream = net.connect(Number(target.port || 80), address, () => {
+      const options = { ...(await pinnedConnection(target.hostname)), port: Number(target.port || 80) };
+      const upstream = net.connect(options, () => {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         upstream.write(head);
         upstream.pipe(client);

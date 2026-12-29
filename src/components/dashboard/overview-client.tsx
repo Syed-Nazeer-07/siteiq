@@ -223,6 +223,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
           <AddWebsiteForm
             large
             submitLabel="Run test"
+            askSignIn={false}
             existing={websites}
             onAdded={async (website) => {
               try {

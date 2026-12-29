@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findCachedChromiumExecutable, PlaywrightBrowserProvider } from "@/lib/browser/playwright-provider";
 import { getDb, resetDbForTests } from "@/lib/db";
+import { encryptSecretJson } from "@/lib/security/redactor";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpEqgAAAABJRU5ErkJggg==",
@@ -16,8 +17,43 @@ const page = (body: string) =>
   `<title>Fixture</title><link rel="icon" href="data:,"></head><body>${body}</body></html>`;
 
 /** A tall page with one good and one missing lazy image far below the fold, and a link to a second page. */
+/** What the sign-in fixture was asked for. */
+const asked: string[] = [];
+const signedInNow = (req: http.IncomingMessage) => (req.headers.cookie ?? "").includes("session=demo");
+
+/** A public page, a sign-up form that must never be submitted, and pages behind a sign-in form. */
+function club(req: http.IncomingMessage, res: http.ServerResponse) {
+  const html = (body: string) => res.writeHead(200, { "Content-Type": "text/html" }).end(page(body));
+  const form = (action: string, label: string) =>
+    `<form method="post" action="${action}"><input type="email" name="email" aria-label="Email">` +
+    `<input type="password" name="password" aria-label="Password"><button>${label}</button></form>`;
+  if (req.method !== "HEAD") asked.push(`${req.method} ${req.url}`);
+  if (req.url === "/club") {
+    html(`<h1>Club</h1><a href="/club/join">Join</a> <a href="/club/login">Sign in</a>`);
+  } else if (req.url === "/club/join") {
+    html(`<h1>Join</h1>${form("/club/join", "Create account")}`);
+  } else if (req.url === "/club/login" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      if (!body.includes("password=demo-pass")) return html(`<h1>Wrong</h1>${form("/club/login", "Sign in")}`);
+      res.writeHead(303, { Location: "/club/inside", "Set-Cookie": "session=demo; Path=/" }).end();
+    });
+  } else if (req.url === "/club/login") {
+    html(`<h1>Sign in</h1>${form("/club/login", "Sign in")}`);
+  } else if (req.url === "/club/inside" && signedInNow(req)) {
+    html(`<h1>Inside</h1><a href="/club/logout">Log out</a> <a href="/club/members">Members</a>`);
+  } else if (req.url === "/club/members" && signedInNow(req)) {
+    html(`<h1>Members</h1>`);
+  } else {
+    res.writeHead(404).end();
+  }
+}
+
 const server = http.createServer((req, res) => {
-  if (req.url === "/ok.png") {
+  if (req.url?.startsWith("/club")) {
+    club(req, res);
+  } else if (req.url === "/ok.png") {
     res.writeHead(200, { "Content-Type": "image/png" }).end(PNG);
   } else if (req.url === "/pricing") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(page("<h1>Pricing</h1>"));
@@ -118,7 +154,13 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
     expect(steps.filter((s) => s.action.startsWith("audit_")).every((s) => s.cursor_x === null)).toBe(true);
   }, 90_000);
 
-  const signupRun = async (slug: string, mode: "auto" | "nl", nl_prompt?: string, start = "signup") => {
+  const signupRun = async (
+    slug: string,
+    mode: "auto" | "nl",
+    nl_prompt?: string,
+    start = "signup",
+    password?: string
+  ) => {
     const db = getDb();
     const user = await db.createUser({ email: `${slug}@example.test`, name: slug, password_hash: null });
     const ws = await db.createWorkspace({ name: slug, slug, owner_id: user.id });
@@ -130,6 +172,7 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
       url: `${base}${start}`,
       is_authorized: true,
       ownership_confirmed: true,
+      encrypted_credentials: password ? encryptSecretJson({ email: "demo@example.test", password }) : null,
     });
     const run = await db.createTestRun({
       workspace_id: ws.id,
@@ -142,6 +185,7 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
     await new PlaywrightBrowserProvider().executeTestRun({ run, website, testCases: [] });
     const findings = await db.listFindingsForRun(ws.id, run.id);
     return {
+      metrics: (await db.getTestRun(ws.id, run.id))?.metrics_json,
       verdict: (await db.getTestRun(ws.id, run.id))?.metrics_json?.verdict,
       dead: findings.filter((f) => f.category === "broken_button").map((f) => f.title),
       steps: await db.listExecutionSteps(ws.id, run.id),
@@ -172,6 +216,30 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
     expect(step.status).toBe("skipped");
     expect(verdict).toBe("incomplete");
   }, 180_000);
+
+  it("notes a sign-in page it has no account for, and submits nothing", async () => {
+    asked.length = 0;
+    const { metrics } = await signupRun("club-none", "auto", undefined, "club");
+    expect(metrics?.signInPage).toBe(`${base}club/login`);
+    expect(metrics?.signedIn).toBeUndefined();
+    expect(asked.filter((a) => a.startsWith("POST"))).toEqual([]);
+  }, 120_000);
+
+  it("signs in with the demo account and tests what is behind it", async () => {
+    asked.length = 0;
+    const { metrics, steps } = await signupRun("club-in", "auto", undefined, "club", "demo-pass");
+    expect(metrics?.signedIn).toBe(true);
+    const opened = steps.filter((s) => s.action === "navigate").map((s) => s.target);
+    expect(opened).toContain(`${base}club/members`);
+    // Never the sign-out address, and never the form that makes an account.
+    expect(asked).not.toContain("GET /club/logout");
+    expect(asked).not.toContain("POST /club/join");
+  }, 120_000);
+
+  it("says when the demo account is refused", async () => {
+    const { metrics } = await signupRun("club-wrong", "auto", undefined, "club", "wrong-pass");
+    expect(metrics?.signedIn).toBe(false);
+  }, 120_000);
 
   it("does not say a link failed when the page changed address itself", async () => {
     const { steps } = await signupRun("auto-app", "auto", undefined, "app");

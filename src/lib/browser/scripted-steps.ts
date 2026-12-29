@@ -20,6 +20,8 @@ import {
   type CaptureFrame,
   type RecordStep,
   type TestCredentials,
+  shortReason,
+  hasSignInForm,
 } from "./run-helpers";
 
 export interface ScriptedRunContext {
@@ -299,8 +301,11 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
         await checkEmailValidation(ctx, took);
       } else if (step.type === "login_flow") {
         const allowed = ctx.website.is_authorized && ctx.website.ownership_confirmed && ctx.decryptedCreds;
-        const found = allowed && (await signIn(page, ctx.decryptedCreds!, recordStep, captureFrame));
-        if (!found) {
+        const form = await hasSignInForm(page);
+        if (form) ctx.metrics.signInPage = page.url();
+        const outcome = allowed ? await signIn(page, ctx.decryptedCreds!, recordStep, captureFrame) : null;
+        if (outcome !== null) ctx.metrics.signedIn = outcome;
+        if (outcome === null) {
           await recordStep({
             action: "login_flow",
             target: "Login form",
@@ -360,7 +365,7 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
         action: step.type,
         target: step.description,
         status: "failed",
-        detail: err instanceof Error ? err.message : "Step execution error",
+        detail: shortReason(err),
         page,
         isFailure: true,
         durationMs: took(),
@@ -369,7 +374,7 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
         category: "step_failure",
         severity: "high",
         title: `Step failed: ${step.description}`,
-        description: err instanceof Error ? err.message : "Unexpected browser step error",
+        description: shortReason(err),
         pageUrl: page.url(),
         screenshotId: shotId,
       });

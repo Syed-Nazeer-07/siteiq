@@ -27,6 +27,7 @@ Use a public website you own or have permission to test. Keep private links, cre
 - **Broken links and images**, pages that fail to load, failed requests and script errors.
 - **Accessibility:** the axe-core WCAG A and AA rules, on the first page.
 - **Layout:** sideways overflow on tablet and phone widths.
+- **Behind sign-in:** when a scan finds a sign-in page, its results ask for a demo account and test again signed in. Sign-up forms are never submitted. Use an account made for testing.
 - **Your own steps**, such as `click Get started`, `fill email with test@example.com` or `verify "Terms and Conditions" is shown`. Instructions it cannot follow are listed as not tested, never dropped.
 
 A finished run with problems that can be replayed offers **Download Playwright test**. Each test fails while the problem exists and passes once it is fixed. Running it needs `@playwright/test` in your project.
@@ -47,7 +48,7 @@ It writes `siteiq-report/report.html`, plus `siteiq.spec.ts` when a problem can 
 
 ## What it does not do
 
-- The automatic scan does not explore your app after signing in.
+- Signing in works for a one-step form with an email or username and a password. The automatic scan opens only a few pages behind it.
 - Typed steps understand a set of phrasings, not any English.
 - Buttons with risky or missing names are left unpressed. The risky list is a short set of English phrases, so test a copy of any site that holds real data.
 - The check for a rejected email address recognises English messages, the field being marked invalid, or the browser's own block.
@@ -172,10 +173,10 @@ Use a staging site with test accounts for state-changing flows. SiteIQ limits ou
 
 Checked in December 2026 on Windows 11 ARM64:
 
-- `npm test`: 136 tests pass and 1 is skipped. They drive real Chromium against pages with deliberately broken and working versions of the same feature. Typecheck, lint and production build pass.
-- **Real sites:** only SiteIQ itself, both the deployed site and a local copy. The scan found two false alarms, which were fixed. The button check pressed 14 buttons on each and reported none as dead.
+- `npm test`: 146 tests pass and 1 is skipped. They drive real Chromium against pages with deliberately broken and working versions of the same feature. Typecheck, lint and production build pass.
+- **Real sites:** SiteIQ itself and the Companio website. These scans found false alarms (a logo's label, a page-handled link, and two large downloads reported as unreachable), which were fixed. On SiteIQ the button check pressed 14 buttons and reported none as dead.
 
-That is one site, so expect false alarms elsewhere and please report them. Not verified: the command on macOS or Linux, and scheduled checks on the hosted site.
+That is two sites, so expect false alarms elsewhere and please report them. Not verified: the command on macOS or Linux, and scheduled checks on the hosted site.
 
 To run the checks:
 

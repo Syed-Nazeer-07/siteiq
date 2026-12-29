@@ -25,9 +25,11 @@ import {
   findBrokenImages,
   scrollThrough,
   signIn,
+  hasSignInForm,
   type Frame,
   type LinkResult,
   type StepInput,
+  shortReason,
 } from "./run-helpers";
 import { executeScriptedSteps } from "./scripted-steps";
 import { compileNaturalLanguageTest, type CompiledStepAction } from "./nl-compiler";
@@ -239,6 +241,9 @@ function computeHealthScore(findings: Array<{ severity: FindingSeverity }>): num
 }
 
 /** `/#pricing` is a place on `/`, not another page; `/#/pricing` is a hash router's page. */
+const SIGNS_IN = /(sign|log)[\s_-]?in\b|\/auth\b/i;
+const SIGNS_OUT = /(sign|log)[\s_-]?(out|off)/i;
+
 function pageAddress(href: string): string {
   const url = new URL(href);
   if (!/^#[!/]/.test(url.hash)) url.hash = "";
@@ -732,7 +737,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     const queue: string[] = [pageAddress(run.target_url)];
     /** How each queued page was linked, so it can be reached by clicking the link. */
     const linkFor = new Map<string, { raw: string; text: string }>();
-    const maxPages = 5;
+    let maxPages = 5;
     /** Stop opening pages early enough to save the results before the hard limit. */
     const crawlUntil = ctx.startTime + Math.max(ctx.maxTimeoutMs - 30_000, ctx.maxTimeoutMs / 2);
     /** One request per address, however many pages link to it. */
@@ -765,6 +770,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
 
       const targetUrl = queue.shift()!;
       if (visited.has(targetUrl)) continue;
+      if (metrics.signedIn && SIGNS_OUT.test(`${targetUrl} ${linkFor.get(targetUrl)?.text ?? ""}`)) continue;
       visited.add(targetUrl);
 
       await db.updateTestRun(run.id, { current_action: `Navigating to ${targetUrl}` });
@@ -838,7 +844,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           action: "navigate",
           target: targetUrl,
           status: "failed",
-          detail: err instanceof Error ? err.message : "Navigation error",
+          detail: shortReason(err),
           page,
           isFailure: true,
           durationMs: Date.now() - navStart,
@@ -847,7 +853,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           category: "broken_link",
           severity: "critical",
           title: `Failed to load page ${targetUrl}`,
-          description: err instanceof Error ? err.message : "Navigation timed out or failed",
+          description: shortReason(err),
           pageUrl: targetUrl,
           screenshotId: shotId,
         });
@@ -994,15 +1000,21 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             .filter((a) => a.href.startsWith("http://") || a.href.startsWith("https://"))
             .map((a) => [pageAddress(a.href), a])
         ).values()
-      ).slice(0, 12);
+      )
+        // Once signed in, asking for the sign-out address would end the session.
+        .filter((a) => !metrics.signedIn || !SIGNS_OUT.test(`${a.href} ${a.text}`))
+        .slice(0, 12);
 
       for (const link of linksToVerify) {
         metrics.linksChecked = (metrics.linksChecked ?? 0) + 1;
         const address = pageAddress(link.href);
-        if (link.sameOrigin && !visited.has(address) && !queue.includes(address) && queue.length < 8) {
-          queue.push(address);
-          linkFor.set(address, { raw: link.rawHref, text: link.text });
-        }
+        if (!link.sameOrigin || visited.has(address) || queue.includes(address)) continue;
+        // The sign-in page, and what lies behind it, goes first so the page limit does not cut it off.
+        const first = metrics.signedIn || (!metrics.signInPage && SIGNS_IN.test(`${address} ${link.text}`));
+        if (!first && queue.length >= 8) continue;
+        if (first) queue.unshift(address);
+        else queue.push(address);
+        linkFor.set(address, { raw: link.rawHref, text: link.text });
       }
 
       // Checked side by side: one slow link no longer holds up the rest.
@@ -1046,13 +1058,26 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
 
         // Non-destructive authorized form validation test
         if (ctx.website.is_authorized && ctx.website.ownership_confirmed) {
-          await this.runAuthorizedFormAndLoginChecks(
-            page,
-            ctx.decryptedCreds,
-            addFinding,
-            recordStep,
-            ctx.captureFrame
-          );
+          await this.runAuthorizedFormAndLoginChecks(page, addFinding, recordStep);
+        }
+      }
+
+      if (!metrics.signInPage && responseStatus < 400 && (await hasSignInForm(page).catch(() => false))) {
+        metrics.signInPage = page.url();
+        if (ctx.website.is_authorized && ctx.website.ownership_confirmed && ctx.decryptedCreds) {
+          const form = pageAddress(page.url());
+          const outcome = await signIn(page, ctx.decryptedCreds, recordStep, ctx.captureFrame);
+          if (outcome !== null) metrics.signedIn = outcome;
+          if (outcome) {
+            maxPages += 3;
+            const landed = pageAddress(page.url());
+            // Scanned again even if already seen: signed in, it is a different page.
+            if (landed !== form && new URL(landed).origin === baseOrigin) {
+              visited.delete(landed);
+              linkFor.delete(landed);
+              queue.unshift(landed);
+            }
+          }
         }
       }
     }
@@ -1202,7 +1227,6 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
 
   private async runAuthorizedFormAndLoginChecks(
     page: Page,
-    creds: { email?: string; username?: string; password?: string } | null,
     addFinding: (item: {
       category: string;
       severity: FindingSeverity;
@@ -1213,8 +1237,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       evidence?: Record<string, unknown>;
       screenshotId?: string | null;
     }) => void,
-    recordStep: (params: StepInput) => Promise<string | null>,
-    captureFrame: (page: Page, label: string) => Promise<Frame>
+    recordStep: (params: StepInput) => Promise<string | null>
   ): Promise<void> {
     const start = Date.now();
     const emailInput = page.locator("input[type='email'], input[name*='email' i]").first();
@@ -1243,8 +1266,6 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         });
       }
     }
-
-    if (creds) await signIn(page, creds, recordStep, captureFrame);
   }
 
   async captureCompetitorPage(url: string, respectRobotsTxt: boolean): Promise<CompetitorCaptureResult> {

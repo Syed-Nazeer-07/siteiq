@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { runOutcome } from "@/lib/verdict";
+import { SignInPrompt } from "@/components/live/sign-in-prompt";
 import { buildPlaywrightTest } from "@/lib/export/playwright-test";
 import { useRouter } from "next/navigation";
 import { Download, Pause, Play, Square } from "lucide-react";
@@ -335,6 +336,7 @@ export function LiveExecutionViewer({
           </Button>
         </div>
       )}
+      {run.status === "completed" && metrics?.signInPage && !metrics.signedIn && <SignInPrompt run={run} />}
       {isActive && (
         <p className="border-l-8 border-[var(--highlight)] bg-[var(--bg-subtle)] px-4 py-2.5 text-base" aria-live="polite">
           <span className="font-extrabold">Now: </span>

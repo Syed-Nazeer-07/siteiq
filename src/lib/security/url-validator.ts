@@ -110,6 +110,23 @@ function isBlockedHostname(hostname: string): boolean {
 
 /** Resolves a host to one address that is safe to connect to, or throws. */
 export async function resolvePublicHost(rawHost: string): Promise<string> {
+  return (await resolvePublicHosts(rawHost))[0]!;
+}
+
+/**
+ * Connection options that dial only the addresses just checked, trying each in turn as a
+ * browser does: one unreachable address must not make a working site look down.
+ */
+export async function pinnedConnection(rawHost: string) {
+  const host = rawHost.replace(/^\[|\]$/g, "");
+  const addresses = (await resolvePublicHosts(host)).map((address) => ({ address, family: net.isIP(address) }));
+  const lookup: net.LookupFunction = (_name, options, callback) =>
+    options.all ? callback(null, addresses) : callback(null, addresses[0]!.address, addresses[0]!.family);
+  return { host, lookup, autoSelectFamily: true };
+}
+
+/** Every address of a host, IPv4 first, or an error if any of them is private. */
+async function resolvePublicHosts(rawHost: string): Promise<string[]> {
   const host = rawHost.toLowerCase().replace(/^\[|\]$/g, "");
   const trusted = getAllowedTestHosts().has(host);
   if (!trusted && isBlockedHostname(host)) throw new Error(`Blocked host "${host}"`);
@@ -121,7 +138,7 @@ export async function resolvePublicHost(rawHost: string): Promise<string> {
   if (!trusted && addresses.some(isPrivateOrReservedIp)) {
     throw new Error(`"${host}" points to a private or reserved address`);
   }
-  return addresses.find((address) => net.isIPv4(address)) ?? addresses[0]!;
+  return addresses.sort((a, b) => Number(net.isIPv6(a)) - Number(net.isIPv6(b)));
 }
 
 export function validateUrlSyntax(rawUrl: string): UrlValidationResult {

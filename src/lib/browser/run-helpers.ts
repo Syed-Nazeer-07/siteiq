@@ -68,15 +68,35 @@ export function deadClickFinding(
   };
 }
 
+/** The first line of an error: Playwright follows it with a log of every request header. */
+export function shortReason(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.split("\n")[0]!.replace(/^\w+\.\w+: /, "");
+}
+
 /** Null when the address is blocked and was never requested. */
 export type LinkResult = { status: number } | { error: string } | null;
 
 export async function checkLink(context: BrowserContext, href: string): Promise<LinkResult> {
-  if (!(await validateUrlWithDns(href)).valid) return null;
+  // Redirects are followed by hand, so that none can lead to a blocked address.
+  const options = { timeout: 7000, maxRedirects: 0 };
+  let url = href;
   try {
-    return { status: (await context.request.get(href, { timeout: 7000 })).status() };
+    for (let hop = 0; hop <= 5; hop++) {
+      if (!(await validateUrlWithDns(url)).valid) return null;
+      // Headers only: waiting for a whole download would call a large, healthy file unreachable.
+      let response = await context.request.head(url, options).catch(() => null);
+      // Some servers reject HEAD; one byte is enough to confirm.
+      if (!response || response.status() >= 400) {
+        response = await context.request.get(url, { ...options, headers: { range: "bytes=0-0" } });
+      }
+      const next = response.headers().location;
+      if (response.status() < 300 || response.status() >= 400 || !next) return { status: response.status() };
+      url = new URL(next, url).href;
+    }
+    return { error: "it redirected more than 5 times" };
   } catch (err) {
-    return { error: err instanceof Error ? err.message : "timeout" };
+    return { error: shortReason(err) };
   }
 }
 
@@ -171,17 +191,32 @@ export async function scrollThrough(page: Page): Promise<boolean> {
  * Fills and submits the sign-in form with the saved test account. Returns false when
  * the page has no sign-in form. It passes only when the form is gone afterwards.
  */
+/** A form that signs someone in. One that creates or resets an account is never filled: that changes the site. */
+export function hasSignInForm(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const shown = Array.from(document.querySelectorAll<HTMLInputElement>("input[type='password']")).filter(
+      (el) => el.getClientRects().length > 0
+    );
+    if (shown.length !== 1 || shown[0]!.autocomplete === "new-password") return false;
+    if (/sign[-_]?up|regist|reset/i.test(location.pathname + location.search)) return false;
+    const button = shown[0]!.form?.querySelector<HTMLInputElement>("[type='submit'], button:not([type])");
+    const label = button ? button.textContent || button.value : "";
+    return !/sign[\s-]?up|register|create|join|get started|reset|change|set password/i.test(label);
+  });
+}
+
+/** Whether the account got in, or null when there was no sign-in form to try. */
 export async function signIn(
   page: Page,
   creds: TestCredentials,
   recordStep: RecordStep,
   captureFrame: CaptureFrame
-): Promise<boolean> {
-  const password = page.locator("input[type='password']").first();
-  if (!creds.password || !(creds.email || creds.username)) return false;
-  if ((await password.count()) === 0) return false;
+): Promise<boolean | null> {
+  const password = page.locator("input[type='password']:visible").first();
+  if (!creds.password || !(creds.email || creds.username)) return null;
+  if ((await password.count()) === 0) return null;
   const user = (await findEmailField(page)) ?? (await findField(page, "user")) ?? (await findField(page, "username"));
-  if (!user) return false;
+  if (!user) return null;
 
   const started = Date.now();
   await user.fill(creds.email ?? creds.username ?? "");
@@ -198,17 +233,19 @@ export async function signIn(
   let signedIn = false;
   if (aim) {
     await submit.click();
-    signedIn = await password.waitFor({ state: "hidden", timeout: 6000 }).then(
-      () => true,
-      () => false
-    );
+    await password.waitFor({ state: "hidden", timeout: 6000 }).catch(() => {});
+    // A form also vanishes for a moment while the page reloads, so look again once it has settled.
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    signedIn = !(await password.isVisible().catch(() => true));
   }
   const status = signedIn ? "passed" : "skipped";
   const detail = !aim
     ? "Filled the form, but found no submit button."
     : signedIn
-      ? "Submitted the saved test sign-in, and the password field is gone."
-      : "Could not confirm sign-in: the password field is still on screen.";
+      ? "Submitted the saved test sign-in, and the sign-in form is gone."
+      : "Could not confirm sign-in: the sign-in form is still on screen.";
   await recordStep({
     action: "login_flow",
     target: "Authorized test login form",
@@ -228,7 +265,7 @@ export async function signIn(
       durationMs: 0,
     });
   }
-  return true;
+  return signedIn;
 }
 
 export async function checkControlSignals(
