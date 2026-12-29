@@ -7,6 +7,7 @@ import { apiWrite } from "@/lib/api-write";
 import { Facts } from "@/components/ui/facts";
 import { PageHeader } from "@/components/ui/page-header";
 import { AddWebsiteForm, type AddedWebsite } from "@/components/testing/add-website-form";
+import { StepPreview } from "@/components/testing/step-preview";
 import {
   Button,
   Input,
@@ -43,6 +44,8 @@ export function NewTestClient({
   const [submitting, setSubmitting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedUrl = websites.find((w) => w.id === selectedWebsiteId)?.url ?? "https://example.com/";
 
   const loadData = async () => {
     const [wRes, sRes] = await Promise.all([fetch("/api/websites"), fetch("/api/suites")]);
@@ -253,6 +256,7 @@ export function NewTestClient({
                     value={nlPrompt}
                     onChange={(e) => setNlPrompt(e.target.value)}
                   />
+                  <StepPreview prompt={nlPrompt} url={selectedUrl} />
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {[
                       "Open website, navigate to pricing, verify signup button works, and check invalid email validation.",
@@ -302,6 +306,7 @@ export function NewTestClient({
                   onChange={(e) => setCaseInstruction(e.target.value)}
                   placeholder="Steps, such as open pricing and click sign up"
                 />
+                <StepPreview prompt={caseInstruction} url={selectedUrl} />
                 <Button
                   type="button"
                   size="sm"

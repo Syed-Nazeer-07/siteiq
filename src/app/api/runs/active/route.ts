@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { kickQueue } from "@/lib/jobs/kick";
 import type { DockRun } from "@/lib/runs";
 import { isActiveRun } from "@/lib/runs";
+import { runOutcome } from "@/lib/verdict";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export async function GET(req: Request) {
       return {
         id: run.id,
         status: run.status,
+        outcome: runOutcome(run),
         url: run.target_url,
         action: run.current_action,
         screenshotId: [...steps].reverse().find((s) => s.screenshot_id)?.screenshot_id ?? null,

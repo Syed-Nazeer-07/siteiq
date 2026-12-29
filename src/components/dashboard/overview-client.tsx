@@ -18,8 +18,12 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 /** The same problem on several pages is one thing to fix. */
 const distinct = (findings: FindingRecord[]) => [...new Map(findings.map((f) => [`${f.title}|${f.description}`, f])).values()];
 
+import { runOutcome } from "@/lib/verdict";
+
 const TONE: Record<string, string> = {
   completed: "var(--accent)",
+  passed: "var(--accent)",
+  incomplete: "var(--highlight)",
   failed: "var(--spark)",
   blocked_by_captcha: "var(--spark)",
   running: "var(--highlight)",
@@ -328,7 +332,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                 <AppLink
                   href={`/app/live/${run.id}`}
                   className="block overflow-hidden rounded-md border-2 border-t-[10px] border-[var(--rule)] hover:bg-[var(--surface-muted)]"
-                  style={{ borderTopColor: TONE[run.status] ?? "var(--rule)" }}
+                  style={{ borderTopColor: TONE[runOutcome(run)] ?? "var(--rule)" }}
                 >
                   {run.cover ? (
                     <Shot id={run.cover} alt="" />
@@ -340,7 +344,7 @@ export function OverviewClient({ initialData }: { initialData: DashboardData }) 
                   <span className="block border-t-2 border-[var(--rule)] px-4 py-3">
                     <span className="flex items-center justify-between gap-2">
                       <span className="display truncate text-lg">{name(run.website_id, run.target_url)}</span>
-                      <StatusBadge status={run.regression_detected ? "regression" : run.status} />
+                      <StatusBadge status={run.regression_detected ? "regression" : runOutcome(run)} />
                     </span>
                     <span className="block text-xs text-[var(--text-muted)]">{formatUtcDateTime(run.created_at)}</span>
                   </span>

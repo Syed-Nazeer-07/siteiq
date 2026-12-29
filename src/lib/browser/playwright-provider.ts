@@ -2,16 +2,33 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Response } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page, type Response } from "playwright";
 import { analyzeRunFindings } from "@/lib/ai";
 import { checkRobotsTxtAllowed } from "@/lib/competitors/robots";
 import { getDb, type FindingRecord, type FindingSeverity, type RunMetrics, type TestRunRecord } from "@/lib/db";
-import { checkDestructiveElementTarget, checkDestructiveInstruction } from "@/lib/security/action-guard";
+import { checkDestructiveElementTarget, checkDestructiveInstruction, isSafeUnpromptedClick } from "@/lib/security/action-guard";
 import { decryptSecretJson, redactSecrets } from "@/lib/security/redactor";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
 import { getEgressProxyUrl } from "@/lib/security/egress-proxy";
 import { saveArtifactBuffer } from "@/lib/storage";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
+import { clickAndObserve } from "./click-effect";
+import { runVerdict } from "@/lib/verdict";
+import {
+  aimAt,
+  brokenImageFinding,
+  brokenLinkFinding,
+  checkControlSignals,
+  checkLink,
+  deadClickFinding,
+  findBrokenImages,
+  scrollThrough,
+  signIn,
+  type Frame,
+  type LinkResult,
+  type StepInput,
+} from "./run-helpers";
+import { executeScriptedSteps } from "./scripted-steps";
 import { compileNaturalLanguageTest, type CompiledStepAction } from "./nl-compiler";
 import type {
   BrowserExecutionProvider,
@@ -20,42 +37,7 @@ import type {
   CompetitorCaptureResult,
 } from "./provider";
 
-function buildFlexibleTargetRegex(target: string): RegExp {
-  const escaped = target.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // Allow optional whitespace/hyphen between common compound words like "signup" <-> "sign up"
-  const flex = escaped
-    .replace(/signup/gi, "sign[\\s-]*up")
-    .replace(/signin/gi, "sign[\\s-]*in")
-    .replace(/login/gi, "log[\\s-]*in")
-    .replace(/\\s\+/g, "[\\s-]+");
-  return new RegExp(flex, "i");
-}
-
-interface Aim {
-  cursor: { x: number; y: number };
-  box: { x: number; y: number; width: number; height: number };
-}
-
-interface Frame {
-  screenshotId: string | null;
-  width: number;
-  height: number;
-  url: string;
-  title: string;
-}
-
-interface StepInput {
-  action: string;
-  target: string;
-  status: "passed" | "failed" | "skipped";
-  detail: string;
-  durationMs: number;
-  page?: Page;
-  frame?: Frame;
-  aim?: Aim | null;
-  screenshotLabel?: string;
-  isFailure?: boolean;
-}
+const MAX_BUTTON_CHECKS = 8;
 
 export function findCachedChromiumExecutable(): string | undefined {
   if (process.env.PLAYWRIGHT_EXECUTABLE_PATH && fs.existsSync(process.env.PLAYWRIGHT_EXECUTABLE_PATH)) {
@@ -195,37 +177,6 @@ async function secretMasks(page: Page, secrets: string[]) {
   return [page.locator("[data-siteiq-secret]"), ...secrets.map((value) => page.getByText(value))];
 }
 
-/** Scrolls an element into view and puts the real mouse on it, returning where it is. */
-async function aimAt(page: Page, locator: Locator): Promise<Aim | null> {
-  await locator.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
-  const box = await locator.boundingBox();
-  if (!box) return null;
-  const cursor = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
-  await page.mouse.move(cursor.x, cursor.y);
-  return {
-    cursor,
-    box: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) },
-  };
-}
-
-/** Scrolls to the bottom a screen at a time, so lazy-loaded content is requested. */
-async function scrollThrough(page: Page): Promise<boolean> {
-  const tall = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 40);
-  if (!tall) return false;
-  for (let i = 0; i < 12; i += 1) {
-    const atEnd = await page.evaluate(() => {
-      window.scrollBy({ top: window.innerHeight * 0.9, behavior: "instant" });
-      return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-    });
-    await page.waitForTimeout(60);
-    if (atEnd) break;
-  }
-  await page
-    .waitForFunction(() => Array.from(document.images).every((img) => img.complete), null, { timeout: 2000 })
-    .catch(() => {});
-  return true;
-}
-
 async function captureAndPersistScreenshot(
   page: Page,
   workspaceId: string,
@@ -269,57 +220,6 @@ async function captureAndPersistScreenshot(
   }
 }
 
-async function checkControlSignals(
-  runId: string,
-  abortSignal?: AbortSignal
-): Promise<"continue" | "stop"> {
-  if (abortSignal?.aborted) {
-    throw new Error("Execution timeout exceeded");
-  }
-  const db = getDb();
-  let run = await db.getTestRunByIdUnsafe(runId);
-  if (!run) return "stop";
-
-  if (run.control_signal === "stop") {
-    return "stop";
-  }
-
-  if (run.control_signal === "pause") {
-    await db.updateTestRun(runId, {
-      status: "paused",
-      current_action: "Paused by user — waiting for resume or stop",
-    });
-
-    const pauseStart = Date.now();
-    let ticks = 0;
-    while (Date.now() - pauseStart < 300_000) {
-      if (abortSignal?.aborted) {
-        throw new Error("Execution timeout exceeded");
-      }
-      await new Promise((r) => setTimeout(r, 400));
-      ticks += 1;
-      if (ticks % 20 === 0) {
-        await db.renewRunLease(runId, 60);
-      }
-      run = await db.getTestRunByIdUnsafe(runId);
-      if (!run || run.control_signal === "stop") {
-        return "stop";
-      }
-      if (run.control_signal === "resume") {
-        await db.updateTestRun(runId, {
-          status: "running",
-          control_signal: "none",
-          current_action: "Resumed execution",
-        });
-        return "continue";
-      }
-    }
-    return "stop";
-  }
-
-  return "continue";
-}
-
 function computeHealthScore(findings: Array<{ severity: FindingSeverity }>): number {
   let score = 100;
   for (const f of findings) {
@@ -336,18 +236,6 @@ function pageAddress(href: string): string {
   const url = new URL(href);
   if (!/^#[!/]/.test(url.hash)) url.hash = "";
   return url.href;
-}
-
-/** Null when the address is blocked and was never requested. */
-type LinkResult = { status: number } | { error: string } | null;
-
-async function checkLink(context: BrowserContext, href: string): Promise<LinkResult> {
-  if (!(await validateUrlWithDns(href)).valid) return null;
-  try {
-    return { status: (await context.request.get(href, { timeout: 7000 })).status() };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : "timeout" };
-  }
 }
 
 export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
@@ -464,7 +352,9 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       return { screenshotId: shot?.id ?? null, width: size.width, height: size.height, url, title };
     };
 
+    const outcomes: Array<{ action: string; status: string }> = [];
     const recordStep = async (params: StepInput) => {
+      outcomes.push({ action: params.action, status: params.status });
       stepCounter += 1;
       const number = stepCounter;
       // `frame` is one taken before the action, so the pointer is drawn on what was actually clicked.
@@ -496,6 +386,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       return frame?.screenshotId ?? null;
     };
 
+    const notUnderstood: string[] = [];
     let browser: Browser | null = null;
     const onAbort = () => {
       if (browser) void browser.close().catch(() => {});
@@ -594,6 +485,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             return { status: "failed", healthScore: 0, summary: compiled.blockedReason };
           }
           compiledPlan.push(...compiled.steps);
+          notUnderstood.push(...compiled.notUnderstood);
         } else {
           for (const tc of testCases.filter((c) => c.enabled)) {
             const safety = checkDestructiveInstruction(tc.instruction);
@@ -601,7 +493,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
               await recordStep({
                 action: "safety_guard",
                 target: tc.name,
-                status: "failed",
+                status: "skipped",
                 detail: safety.reason ?? "Blocked destructive test case",
                 durationMs: 5,
               });
@@ -609,10 +501,21 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
             }
             const c = compileNaturalLanguageTest(tc.instruction, run.target_url);
             compiledPlan.push(...c.steps);
+            notUnderstood.push(...c.notUnderstood);
           }
         }
 
-        const result = await this.executeCompiledSteps({
+        for (const clause of notUnderstood) {
+          await recordStep({
+            action: "not_understood",
+            target: clause,
+            status: "skipped",
+            detail: `SiteIQ did not understand "${clause}", so it was not tested.`,
+            durationMs: 0,
+          });
+        }
+
+        const result = await executeScriptedSteps({
           run,
           website,
           page,
@@ -623,6 +526,10 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
           addFinding,
           recordStep,
           captureFrame,
+          audits: {
+            accessibility: () => this.runAccessibilityCheck(page, metrics, addFinding, recordStep),
+            responsive: () => this.runResponsiveChecks(page, metrics, addFinding, recordStep),
+          },
           startTime,
           maxTimeoutMs,
           abortSignal,
@@ -707,9 +614,19 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       }
 
       const left = metrics.pagesSkippedForTime ?? 0;
-      const summary = left
-        ? `${aiAnalysis.executiveSummary} The time limit was near, so ${left} linked ${left === 1 ? "page was" : "pages were"} not checked.`
-        : aiAnalysis.executiveSummary;
+      metrics.verdict = runVerdict(
+        outcomes,
+        persistedFindings.map((f) => f.severity),
+        left > 0
+      );
+      let summary = aiAnalysis.executiveSummary;
+      if (left) {
+        summary += ` The time limit was near, so ${left} linked ${left === 1 ? "page was" : "pages were"} not checked.`;
+      }
+      if (notUnderstood.length) {
+        const parts = notUnderstood.map((c) => `"${redactSecrets(c, secretList)}"`).join(", ");
+        summary = `Not tested, because SiteIQ did not understand it: ${parts}. ${summary}`;
+      }
 
       const finalStatus = "completed";
       await db.updateTestRun(run.id, {
@@ -1008,28 +925,10 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       // Check broken images
       const linkCheckStart = Date.now();
       await db.updateTestRun(run.id, { current_action: `Checking images & assets on ${page.url()}` });
-      const brokenImgs = await page.evaluate(() => {
-        return Array.from(document.querySelectorAll("img"))
-          .filter((img) => img.complete && img.naturalWidth === 0)
-          .map((img) => ({
-            src: img.getAttribute("src") ?? "(no src)",
-            alt: img.getAttribute("alt") ?? "",
-          }));
-      });
+      const brokenImgs = await findBrokenImages(page);
       if (brokenImgs.length > 0) {
         metrics.brokenImages = (metrics.brokenImages ?? 0) + brokenImgs.length;
-        for (const img of brokenImgs) {
-          addFinding({
-            category: "broken_image",
-            severity: "high",
-            title: `Broken image asset: ${img.src}`,
-            description: `Image element with src="${img.src}" failed to decode or load (naturalWidth === 0).`,
-            pageUrl: page.url(),
-            selector: `img[src="${img.src}"]`,
-            evidence: img,
-            screenshotId: pageShotId,
-          });
-        }
+        for (const img of brokenImgs) addFinding(brokenImageFinding(img, page.url(), pageShotId));
       }
 
       // Inspect links and buttons on page
@@ -1100,31 +999,10 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       );
 
       for (const [i, link] of linksToVerify.entries()) {
-        const result = checked[i];
-        if (!result) continue;
-        if ("error" in result) {
-          metrics.brokenLinks = (metrics.brokenLinks ?? 0) + 1;
-          addFinding({
-            category: "broken_link",
-            severity: "high",
-            title: `Unreachable link: ${link.rawHref || link.href}`,
-            description: `Request to ${link.href} failed: ${result.error}.`,
-            pageUrl: page.url(),
-            evidence: { text: link.text, href: link.href },
-          });
-        } else if (result.status >= 400) {
-          metrics.brokenLinks = (metrics.brokenLinks ?? 0) + 1;
-          addFinding({
-            category: "broken_link",
-            severity: result.status >= 500 ? "critical" : "high",
-            title: `Broken link (${result.status}): ${link.rawHref || link.href}`,
-            description: `Link "${link.text || link.rawHref}" points to ${link.href} which returned HTTP ${result.status}.`,
-            pageUrl: page.url(),
-            selector: `a[href="${link.rawHref}"]`,
-            evidence: { text: link.text, href: link.href, status: result.status },
-            screenshotId: pageShotId,
-          });
-        }
+        const problem = brokenLinkFinding(link, checked[i] ?? null, page.url(), pageShotId);
+        if (!problem) continue;
+        metrics.brokenLinks = (metrics.brokenLinks ?? 0) + 1;
+        addFinding(problem);
       }
 
       await recordStep({
@@ -1134,6 +1012,12 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         detail: `Checked ${linksToVerify.length} ${linksToVerify.length === 1 ? "link" : "links"}. ${brokenImgs.length} broken ${brokenImgs.length === 1 ? "image" : "images"}.`,
         durationMs: Date.now() - linkCheckStart,
       });
+
+      // Press the entry page's buttons, only where the owner has authorised interaction
+      if (metrics.pagesCrawled === 1 && ctx.website.is_authorized && ctx.website.ownership_confirmed) {
+        if (await halted()) return "stopped";
+        await this.runButtonChecks(page, metrics, addFinding, recordStep, crawlUntil, halted);
+      }
 
       // Run accessibility & responsive checks on entry page
       if (metrics.pagesCrawled === 1) {
@@ -1161,6 +1045,71 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     }
 
     return "ok";
+  }
+
+  /** Presses each safely named button outside a form and reports the ones that do nothing. */
+  private async runButtonChecks(
+    page: Page,
+    metrics: RunMetrics,
+    addFinding: (item: ReturnType<typeof deadClickFinding>) => void,
+    recordStep: (params: StepInput) => Promise<string | null>,
+    deadline: number,
+    halted: () => Promise<boolean>
+  ): Promise<void> {
+    const start = Date.now();
+    const home = page.url();
+    // Errors seen again only because the page was reloaded must not be counted twice.
+    const reload = async () => {
+      const { jsErrors, failedRequests } = metrics;
+      await page.goto(home, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+      Object.assign(metrics, { jsErrors, failedRequests });
+    };
+    const controls = page.locator("button:visible, [role='button']:visible");
+    const candidates = await controls.evaluateAll((els) =>
+      els.map((el, index) => ({
+        index,
+        label: (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").trim().slice(0, 80),
+        skip:
+          Boolean(el.closest("form")) ||
+          el.matches(":disabled, [aria-disabled='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current]"),
+      }))
+    );
+
+    let pressed = 0;
+    let dead = 0;
+    for (const { index, label, skip } of candidates) {
+      if (pressed >= MAX_BUTTON_CHECKS || Date.now() > deadline || (await halted())) break;
+      if (skip || !isSafeUnpromptedClick(label)) continue;
+      try {
+        // Start each press from a fresh page, so an earlier one cannot change the result.
+        if (pressed > 0) await reload();
+        const effect = await clickAndObserve(page, controls.nth(index));
+        pressed += 1;
+        if (effect) continue;
+        dead += 1;
+        const shotId = await recordStep({
+          action: "click",
+          target: label,
+          status: "failed",
+          detail: `Nothing happened after clicking "${label}"`,
+          page,
+          isFailure: true,
+          durationMs: 0,
+        });
+        addFinding(deadClickFinding(label, home, shotId));
+      } catch {
+        // Covered or removed before it could be pressed: not evidence that it is dead.
+      }
+    }
+    if (pressed > 0) await reload().catch(() => {});
+    await recordStep({
+      action: "audit_buttons",
+      target: home,
+      status: dead > 0 ? "failed" : "passed",
+      detail: `Pressed ${pressed} ${pressed === 1 ? "button" : "buttons"}. ${dead} did nothing.`,
+      durationMs: Date.now() - start,
+    });
   }
 
   private async runAccessibilityCheck(
@@ -1447,447 +1396,7 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       }
     }
 
-    if (creds && creds.password && (creds.email || creds.username)) {
-      const pwInput = page.locator("input[type='password']").first();
-      const userInput = page
-        .locator("input[type='email'], input[name*='email' i], input[name*='user' i]")
-        .first();
-      if ((await pwInput.count()) > 0 && (await userInput.count()) > 0) {
-        const loginStart = Date.now();
-        await userInput.fill(creds.email ?? creds.username ?? "");
-        await pwInput.fill(creds.password);
-        const submitBtn = page.locator("button[type='submit'], input[type='submit']").first();
-        const aim = (await submitBtn.count()) > 0 ? await aimAt(page, submitBtn) : null;
-        const frame = await captureFrame(page, "Test credentials entered");
-        if (aim) {
-          await submitBtn.click();
-          await page.waitForTimeout(500);
-        }
-        await recordStep({
-          action: "login_flow",
-          target: "Authorized test login form",
-          status: aim ? "passed" : "skipped",
-          detail: aim
-            ? "Submitted the stored test credentials. Whether sign-in succeeded is not checked."
-            : "Filled the form, but found no submit button.",
-          frame,
-          aim,
-          durationMs: Date.now() - loginStart,
-        });
-        if (aim) {
-          await recordStep({
-            action: "result",
-            target: "Authorized test login form",
-            status: "passed",
-            detail: `Page after submitting: ${page.url()}`,
-            page,
-            durationMs: 0,
-          });
-        }
-      }
-    }
-  }
-
-  private async executeCompiledSteps(ctx: {
-    run: TestRunRecord;
-    website: { is_authorized: boolean; ownership_confirmed: boolean };
-    page: Page;
-    context: BrowserContext;
-    steps: CompiledStepAction[];
-    decryptedCreds: { email?: string; username?: string; password?: string } | null;
-    metrics: RunMetrics;
-    addFinding: (item: {
-      category: string;
-      severity: FindingSeverity;
-      title: string;
-      description: string;
-      pageUrl: string;
-      selector?: string | null;
-      evidence?: Record<string, unknown>;
-      screenshotId?: string | null;
-    }) => void;
-    recordStep: (params: StepInput) => Promise<string | null>;
-    captureFrame: (page: Page, label: string, isFailure?: boolean) => Promise<Frame>;
-    startTime: number;
-    maxTimeoutMs: number;
-    abortSignal?: AbortSignal;
-  }): Promise<"ok" | "stopped" | "captcha"> {
-    const db = getDb();
-    const { run, page, metrics, addFinding, recordStep } = ctx;
-
-    for (const step of ctx.steps) {
-      if (Date.now() - ctx.startTime > ctx.maxTimeoutMs) break;
-      const sig = await checkControlSignals(run.id, ctx.abortSignal);
-      if (sig === "stop") {
-        await db.updateTestRun(run.id, {
-          status: "stopped",
-          current_action: "Stopped by user",
-          completed_at: new Date().toISOString(),
-        });
-        return "stopped";
-      }
-
-      await db.updateTestRun(run.id, { current_action: step.description });
-      const stepStart = Date.now();
-
-      try {
-        if (step.type === "goto") {
-          await page.goto(step.target, { waitUntil: "domcontentloaded", timeout: 20000 });
-          await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
-          metrics.pagesCrawled = (metrics.pagesCrawled ?? 0) + 1;
-
-          const captcha = await detectCaptchaOrBotChallenge(page);
-          if (captcha.detected) {
-            await recordStep({
-              action: "captcha_check",
-              target: step.target,
-              status: "failed",
-              detail: captcha.evidence ?? "CAPTCHA detected",
-              page,
-              isFailure: true,
-              durationMs: Date.now() - stepStart,
-            });
-            await db.updateTestRun(run.id, {
-              status: "blocked_by_captcha",
-              current_action: `Halted on ${captcha.provider ?? "CAPTCHA"}`,
-              completed_at: new Date().toISOString(),
-            });
-            return "captcha";
-          }
-
-          await recordStep({
-            action: "goto",
-            target: step.target,
-            status: "passed",
-            detail: `Loaded ${page.url()}`,
-            page,
-            durationMs: Date.now() - stepStart,
-          });
-        } else if (step.type === "navigate_link") {
-          const kw = step.keyword.replace(/^\//, "").toLowerCase();
-          const rx = buildFlexibleTargetRegex(kw);
-          const link = page
-            .locator("a, button")
-            .filter({ hasText: rx })
-            .first();
-          if ((await link.count()) > 0) {
-            const aim = await aimAt(page, link);
-            const frame = await ctx.captureFrame(page, `Before clicking "${step.keyword}"`);
-            await link.click();
-            await page.waitForLoadState("domcontentloaded", { timeout: 10000 }).catch(() => {});
-            metrics.pagesCrawled = (metrics.pagesCrawled ?? 0) + 1;
-            await recordStep({
-              action: "navigate_link",
-              target: step.keyword,
-              status: "passed",
-              detail: `Navigated to ${page.url()}`,
-              frame,
-              aim,
-              durationMs: Date.now() - stepStart,
-            });
-            await recordStep({
-              action: "result",
-              target: step.keyword,
-              status: "passed",
-              detail: `Page after the click: ${page.url()}`,
-              page,
-              durationMs: 0,
-            });
-          } else {
-            // Try direct path navigation on same origin
-            const directUrl = new URL(`/${kw}`, new URL(page.url()).origin).toString();
-            const res = await page.goto(directUrl, { waitUntil: "domcontentloaded", timeout: 10000 });
-            const ok = Boolean(res && res.status() < 400);
-            await recordStep({
-              action: "navigate_link",
-              target: directUrl,
-              status: ok ? "passed" : "failed",
-              detail: ok ? `Navigated directly to ${directUrl}` : `Could not find "${step.keyword}" link`,
-              page,
-              isFailure: !ok,
-              durationMs: Date.now() - stepStart,
-            });
-            if (!ok) {
-              addFinding({
-                category: "navigation",
-                severity: "high",
-                title: `Target page "${step.keyword}" not reachable`,
-                description: `Neither a navigation link nor route ${directUrl} resolved cleanly.`,
-                pageUrl: page.url(),
-              });
-            }
-          }
-        } else if (step.type === "click") {
-          const safety = checkDestructiveElementTarget(step.target);
-          if (safety.blocked) {
-            await recordStep({
-              action: "safety_guard",
-              target: step.target,
-              status: "failed",
-              detail: safety.reason ?? "Blocked destructive click",
-              durationMs: Date.now() - stepStart,
-            });
-            continue;
-          }
-          const rx = buildFlexibleTargetRegex(step.target);
-          const locator = page
-            .locator("button, a, [role='button'], input[type='submit']")
-            .filter({ hasText: rx })
-            .first();
-          if ((await locator.count()) === 0) {
-            const shotId = await recordStep({
-              action: "click",
-              target: step.target,
-              status: "failed",
-              detail: `Control "${step.target}" not found on ${page.url()}`,
-              page,
-              isFailure: true,
-              durationMs: Date.now() - stepStart,
-            });
-            addFinding({
-              category: "broken_button",
-              severity: "high",
-              title: `Missing UI control: "${step.target}"`,
-              description: `Could not locate button or link matching "${step.target}" on ${page.url()}.`,
-              pageUrl: page.url(),
-              screenshotId: shotId,
-            });
-            continue;
-          }
-
-          const aim = await aimAt(page, locator);
-          const frame = await ctx.captureFrame(page, `Before clicking "${step.target}"`);
-          const prevUrl = page.url();
-          await locator.click();
-          await page.waitForTimeout(400);
-          await recordStep({
-            action: "click",
-            target: step.target,
-            status: "passed",
-            detail:
-              page.url() !== prevUrl
-                ? `Clicked "${step.target}", navigated to ${page.url()}`
-                : `Clicked "${step.target}" on ${page.url()}`,
-            frame,
-            aim,
-            durationMs: Date.now() - stepStart,
-          });
-          await recordStep({
-            action: "result",
-            target: step.target,
-            status: "passed",
-            detail: `Page after the click: ${page.url()}`,
-            page,
-            durationMs: 0,
-          });
-        } else if (step.type === "fill") {
-          const inputLoc = page
-            .locator(
-              `input[name*="${step.target}" i], input[placeholder*="${step.target}" i], input[type="${step.target}" i]`
-            )
-            .first();
-          if ((await inputLoc.count()) > 0) {
-            const aim = await aimAt(page, inputLoc);
-            await inputLoc.fill(step.value);
-            await recordStep({
-              action: "fill",
-              target: step.target,
-              status: "passed",
-              detail: `Entered value into "${step.target}"`,
-              page,
-              aim,
-              durationMs: Date.now() - stepStart,
-            });
-          } else {
-            await recordStep({
-              action: "fill",
-              target: step.target,
-              status: "failed",
-              detail: `Input "${step.target}" not found`,
-              page,
-              isFailure: true,
-              durationMs: Date.now() - stepStart,
-            });
-          }
-        } else if (step.type === "check_email_validation") {
-          if (!ctx.website.is_authorized || !ctx.website.ownership_confirmed) {
-            await recordStep({
-              action: "check_email_validation",
-              target: "Registration email input",
-              status: "skipped",
-              detail: "Form submission testing requires website ownership confirmation & authorization.",
-              durationMs: Date.now() - stepStart,
-            });
-            continue;
-          }
-
-          const emailInput = page.locator("input[type='email'], input[name*='email' i]").first();
-          if ((await emailInput.count()) === 0) {
-            const shotId = await recordStep({
-              action: "check_email_validation",
-              target: "Registration form",
-              status: "failed",
-              detail: `No email field found on ${page.url()}`,
-              page,
-              isFailure: true,
-              durationMs: Date.now() - stepStart,
-            });
-            addFinding({
-              category: "form_validation",
-              severity: "high",
-              title: "Registration form email input not found",
-              description: `Expected an email input field on ${page.url()} to test invalid email validation.`,
-              pageUrl: page.url(),
-              screenshotId: shotId,
-            });
-            continue;
-          }
-
-          const aim = await aimAt(page, emailInput);
-          await emailInput.fill("not-an-email");
-          const frame = await ctx.captureFrame(page, "Invalid email typed");
-          const nativeInvalid = await emailInput.evaluate(
-            (el) => !(el as HTMLInputElement).checkValidity()
-          );
-
-          const submitBtn = page
-            .locator("form button[type='submit'], form button:not([type]), form input[type='submit']")
-            .first();
-          const urlBeforeSubmit = page.url();
-          if ((await submitBtn.count()) > 0) {
-            await submitBtn.click();
-            await page.waitForTimeout(350);
-          }
-
-          const bodyAfter = (await page.locator("body").innerText()).toLowerCase();
-          const hasValidationMsg =
-            nativeInvalid ||
-            /invalid email|valid email|please enter a valid|email is invalid|error/i.test(bodyAfter);
-
-          const remainedOnForm = page.url() === urlBeforeSubmit;
-          const passed = hasValidationMsg && remainedOnForm;
-
-          const shotId = await recordStep({
-            action: "check_email_validation",
-            target: "Registration email validation",
-            status: passed ? "passed" : "failed",
-            detail: passed
-              ? "Form rejected invalid email 'not-an-email' and preserved validation boundary."
-              : "Form failed to display validation or allowed invalid email submission.",
-            frame,
-            aim,
-            durationMs: Date.now() - stepStart,
-          });
-          await recordStep({
-            action: "result",
-            target: "Registration email validation",
-            status: passed ? "passed" : "failed",
-            detail: `Page after submitting: ${page.url()}`,
-            page,
-            isFailure: !passed,
-            durationMs: 0,
-          });
-
-          if (!passed) {
-            addFinding({
-              category: "form_validation",
-              severity: "high",
-              title: "Registration form did not validate invalid email",
-              description: `Submitting 'not-an-email' on ${page.url()} did not trigger native or visible validation feedback.`,
-              pageUrl: page.url(),
-              screenshotId: shotId,
-            });
-          }
-        } else if (step.type === "login_flow") {
-          if (!ctx.website.is_authorized || !ctx.website.ownership_confirmed || !ctx.decryptedCreds) {
-            await recordStep({
-              action: "login_flow",
-              target: "Login form",
-              status: "skipped",
-              detail: "Login test skipped: requires authorized website with stored workspace test credentials.",
-              durationMs: Date.now() - stepStart,
-            });
-            continue;
-          }
-          await this.runAuthorizedFormAndLoginChecks(page, ctx.decryptedCreds, addFinding, recordStep, ctx.captureFrame);
-        } else if (step.type === "assert_text") {
-          const text = await page.locator("body").innerText();
-          const found = text.toLowerCase().includes(step.expected.toLowerCase());
-          const shotId = await recordStep({
-            action: "assert_text",
-            target: step.expected,
-            status: found ? "passed" : "failed",
-            detail: found ? `Text "${step.expected}" verified on page` : `Text "${step.expected}" not found`,
-            page,
-            isFailure: !found,
-            durationMs: Date.now() - stepStart,
-          });
-          if (!found) {
-            addFinding({
-              category: "assertion_failed",
-              severity: "high",
-              title: `Expected text missing: "${step.expected}"`,
-              description: `Assertion failed on ${page.url()}.`,
-              pageUrl: page.url(),
-              screenshotId: shotId,
-            });
-          }
-        } else if (step.type === "audit_links") {
-          const brokenCount = await page.evaluate(() => {
-            return Array.from(document.querySelectorAll("img")).filter(
-              (img) => !img.complete || img.naturalWidth === 0
-            ).length;
-          });
-          await recordStep({
-            action: "audit_links",
-            target: page.url(),
-            status: brokenCount > 0 ? "failed" : "passed",
-            detail: `Inspected page media & links (${brokenCount} broken images)`,
-            page,
-            isFailure: brokenCount > 0,
-            durationMs: Date.now() - stepStart,
-          });
-        } else if (step.type === "audit_accessibility") {
-          await this.runAccessibilityCheck(page, metrics, addFinding, recordStep);
-        } else if (step.type === "audit_responsive") {
-          await this.runResponsiveChecks(page, metrics, addFinding, recordStep);
-          await page.setViewportSize({ width: 1440, height: 900 });
-        } else if (step.type === "screenshot") {
-          await recordStep({
-            action: "screenshot",
-            target: page.url(),
-            status: "passed",
-            detail: step.description,
-            page,
-            screenshotLabel: step.label,
-            durationMs: Date.now() - stepStart,
-          });
-        }
-      } catch (err) {
-        if (ctx.abortSignal?.aborted) {
-          throw err;
-        }
-        const shotId = await recordStep({
-          action: step.type,
-          target: step.description,
-          status: "failed",
-          detail: err instanceof Error ? err.message : "Step execution error",
-          page,
-          isFailure: true,
-          durationMs: Date.now() - stepStart,
-        });
-        addFinding({
-          category: "step_failure",
-          severity: "high",
-          title: `Step failed: ${step.description}`,
-          description: err instanceof Error ? err.message : "Unexpected browser step error",
-          pageUrl: page.url(),
-          screenshotId: shotId,
-        });
-      }
-    }
-
-    return "ok";
+    if (creds) await signIn(page, creds, recordStep, captureFrame);
   }
 
   async captureCompetitorPage(url: string, respectRobotsTxt: boolean): Promise<CompetitorCaptureResult> {

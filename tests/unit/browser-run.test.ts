@@ -21,6 +21,13 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "image/png" }).end(PNG);
   } else if (req.url === "/pricing") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(page("<h1>Pricing</h1>"));
+  } else if (req.url === "/signup") {
+    res.writeHead(200, { "Content-Type": "text/html" }).end(
+      page(
+        `<h1>Join</h1><button>Sign up</button><button onclick="this.after('Menu')">Open menu</button>` +
+          `<button onclick="this.after('bad')">Delete everything</button>`
+      )
+    );
   } else if (req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(
       page(
@@ -95,5 +102,46 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
 
     // Checks that only read the page never claim a pointer.
     expect(steps.filter((s) => s.action.startsWith("audit_")).every((s) => s.cursor_x === null)).toBe(true);
+  }, 90_000);
+
+  const signupRun = async (slug: string, mode: "auto" | "nl", nl_prompt?: string) => {
+    const db = getDb();
+    const user = await db.createUser({ email: `${slug}@example.test`, name: slug, password_hash: null });
+    const ws = await db.createWorkspace({ name: slug, slug, owner_id: user.id });
+    const project = await db.createProject({ workspace_id: ws.id, name: "P" });
+    const website = await db.createWebsite({
+      workspace_id: ws.id,
+      project_id: project.id,
+      name: "Fixture",
+      url: `${base}signup`,
+      is_authorized: true,
+      ownership_confirmed: true,
+    });
+    const run = await db.createTestRun({
+      workspace_id: ws.id,
+      project_id: project.id,
+      website_id: website.id,
+      mode,
+      nl_prompt,
+      target_url: `${base}signup`,
+    });
+    await new PlaywrightBrowserProvider().executeTestRun({ run, website, testCases: [] });
+    const findings = await db.listFindingsForRun(ws.id, run.id);
+    return {
+      dead: findings.filter((f) => f.category === "broken_button").map((f) => f.title),
+      steps: await db.listExecutionSteps(ws.id, run.id),
+    };
+  };
+
+  it("finds the button that does nothing during an automatic scan", async () => {
+    const { dead, steps } = await signupRun("auto-dead", "auto");
+    expect(dead).toEqual(['Button does nothing: "Sign up"']);
+    expect(steps.find((s) => s.action === "audit_buttons")?.detail).toBe("Pressed 2 buttons. 1 did nothing.");
+  }, 90_000);
+
+  it("fails a scripted click that does nothing", async () => {
+    const { dead, steps } = await signupRun("nl-dead", "nl", "click the sign up button");
+    expect(dead).toEqual(['Button does nothing: "sign up"']);
+    expect(steps.find((s) => s.action === "result")?.status).toBe("failed");
   }, 90_000);
 });

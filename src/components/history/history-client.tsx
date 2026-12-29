@@ -9,6 +9,7 @@ import { TrendLineChart, type ChartPoint } from "@/components/charts/interactive
 import { Button, EmptyState, Panel, Select, StatusBadge } from "@/components/ui/primitives";
 import { formatUtcDate, formatUtcDateTime, formatUtcTime } from "@/lib/format-date";
 import type { FindingRecord, TestRunRecord } from "@/lib/db/types";
+import { runOutcome } from "@/lib/verdict";
 
 interface RunComparePayload {
   baseRun: TestRunRecord;
@@ -193,7 +194,7 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
                 <tr key={run.id} className="hover:bg-[var(--bg-subtle)]">
                   <td className="px-3 py-3 sm:px-4">
                     <div className="flex items-center gap-1.5">
-                      <StatusBadge status={run.status} />
+                      <StatusBadge status={runOutcome(run)} />
                       {run.regression_detected && <StatusBadge status="regression" />}
                     </div>
                   </td>

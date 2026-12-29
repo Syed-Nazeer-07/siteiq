@@ -151,6 +151,8 @@ export interface RunMetrics {
   redirectsDetected?: number;
   /** Linked pages left out because the run was close to its time limit. */
   pagesSkippedForTime?: number;
+  /** Set when a run finishes; see lib/verdict. */
+  verdict?: "passed" | "failed" | "incomplete";
 }
 
 export interface TestRunRecord {
