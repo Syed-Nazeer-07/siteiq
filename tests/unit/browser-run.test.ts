@@ -37,6 +37,11 @@ const server = http.createServer((req, res) => {
   } else if (req.url === "/many") {
     const buttons = Array.from({ length: 23 }, (_, i) => `<button onclick="this.after('.')">Panel ${i}</button>`);
     res.writeHead(200, { "Content-Type": "text/html" }).end(page(`<h1>Many</h1>${buttons.join("")}`));
+  } else if (req.url === "/app") {
+    // A link the page handles itself, without loading a new document.
+    res.writeHead(200, { "Content-Type": "text/html" }).end(
+      page(`<h1>App</h1><a href="/pricing" onclick="history.pushState({}, '', '/pricing'); return false">Pricing</a>`)
+    );
   } else if (req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(
       page(
@@ -167,6 +172,11 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
     expect(step.status).toBe("skipped");
     expect(verdict).toBe("incomplete");
   }, 180_000);
+
+  it("does not say a link failed when the page changed address itself", async () => {
+    const { steps } = await signupRun("auto-app", "auto", undefined, "app");
+    expect(steps.find((s) => s.action === "click")?.detail).toBe(`Clicked the link to ${base}pricing`);
+  }, 90_000);
 
   it("fails a scripted click that does nothing", async () => {
     const { dead, steps } = await signupRun("nl-dead", "nl", "click the sign up button");

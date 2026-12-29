@@ -48,6 +48,17 @@ describe.skipIf(!findCachedChromiumExecutable())("accessibility check", () => {
     expect(problems.find((p) => p.rule === "image-alt")!.selector).toBe("img");
   });
 
+  it("accepts a logo whose last letter is drawn", async () => {
+    const logo = `<a href="#" aria-label="Acme home"><span>Acm</span><svg width="10" height="10"></svg></a>`;
+    expect((await check(doc(`<main><h1>Home</h1>${logo}</main>`))).problems).toEqual([]);
+  });
+
+  it("still reports a label that leaves out the visible words", async () => {
+    const button = `<button aria-label="Submit form">Send message</button>`;
+    const { problems } = await check(doc(`<main><h1>Home</h1>${button}</main>`));
+    expect(problems.map((p) => p.rule)).toEqual(["label-content-name-mismatch"]);
+  });
+
   it("works on a page whose policy forbids inline scripts", async () => {
     await page.route("https://strict.test/", (route) =>
       route.fulfill({

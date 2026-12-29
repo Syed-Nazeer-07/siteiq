@@ -793,7 +793,11 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
                 action: "click",
                 target: link.text || link.raw,
                 status: "passed",
-                detail: res ? `Clicked the link to ${targetUrl}` : "The click did not load a new page; opening the address instead",
+                // A page that handles its own links changes address without loading a document.
+                detail:
+                  res || pageAddress(page.url()) === targetUrl
+                    ? `Clicked the link to ${targetUrl}`
+                    : "The click did not load a new page; opening the address instead",
                 frame,
                 aim,
                 durationMs: Date.now() - navStart,

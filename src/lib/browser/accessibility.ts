@@ -22,6 +22,42 @@ const severity = (impact: ImpactValue | undefined): FindingSeverity =>
   impact === "critical" ? "high" : impact === "serious" ? "medium" : "low";
 
 /**
+ * axe reports a logo such as "SiteI" plus a drawn "Q", labelled "SiteIQ home", as a label
+ * that leaves out the visible text. When every piece of text is part of the label, it does not.
+ */
+async function withoutSplitWords(page: Page, violations: AxeResults["violations"]) {
+  const kept: AxeResults["violations"] = [];
+  for (const violation of violations) {
+    if (violation.id !== "label-content-name-mismatch") {
+      kept.push(violation);
+      continue;
+    }
+    const nodes: typeof violation.nodes = [];
+    for (const node of violation.nodes) {
+      const covered = await page
+        .locator(node.target.join(" "))
+        .first()
+        .evaluate((el) => {
+          const label = (el.getAttribute("aria-label") ?? "").replace(/\s+/g, "").toLowerCase();
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let pieces = 0;
+          while (walker.nextNode()) {
+            const text = (walker.currentNode.nodeValue ?? "").replace(/\s+/g, "").toLowerCase();
+            if (!text) continue;
+            if (!label.includes(text)) return false;
+            pieces += 1;
+          }
+          return pieces > 0;
+        })
+        .catch(() => false);
+      if (!covered) nodes.push(node);
+    }
+    if (nodes.length) kept.push({ ...violation, nodes });
+  }
+  return kept;
+}
+
+/**
  * Runs axe-core on the page. `unsure` counts the rules it could not decide, such as text
  * contrast over a picture. Frames inside the page are not checked.
  */
@@ -36,7 +72,7 @@ export async function findAccessibilityProblems(
   );
   return {
     unsure: results.incomplete.length,
-    problems: results.violations.map((v) => {
+    problems: (await withoutSplitWords(page, results.violations)).map((v) => {
       const count = v.nodes.length;
       const selector = v.nodes[0]?.target.join(" ") ?? null;
       return {
