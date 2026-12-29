@@ -3,6 +3,18 @@ import { compileNaturalLanguageTest } from "@/lib/browser/nl-compiler";
 
 const BASE = "https://x.test/";
 
+describe("where one instruction ends", () => {
+  it.each(["inspect mobile layout", "look for broken links", "scan for broken links"])(
+    "splits before %s",
+    (second) => {
+      const { steps, notUnderstood } = compileNaturalLanguageTest(`click Continue button and ${second}`, BASE);
+      expect(notUnderstood).toEqual([]);
+      expect(steps.find((s) => s.type === "click")).toMatchObject({ target: "Continue" });
+      expect(steps.some((s) => s.type.startsWith("audit_"))).toBe(true);
+    }
+  );
+});
+
 /** The steps a typed instruction turns into, without the opening visit and closing screenshot. */
 const read = (prompt: string) => {
   const { steps, notUnderstood } = compileNaturalLanguageTest(prompt, BASE);

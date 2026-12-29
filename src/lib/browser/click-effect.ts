@@ -17,7 +17,8 @@ interface PageState {
 }
 
 interface Recorder {
-  noisy: Set<Node>;
+  /** For each element, the kinds of change seen on it before the click. */
+  noisy: Map<Node, Set<string>>;
   armed: boolean;
   changed: boolean;
   used: string | null;
@@ -27,13 +28,24 @@ type ProbeWindow = Window & { __siteiqProbe?: Recorder };
 
 /** Watches the DOM, including open shadow roots, and the calls that change nothing on screen. */
 function installRecorder(): void {
-  const probe: Recorder = { noisy: new Set(), armed: false, changed: false, used: null };
+  const probe: Recorder = { noisy: new Map(), armed: false, changed: false, used: null };
   (window as ProbeWindow).__siteiqProbe = probe;
 
   const observer = new MutationObserver((records) => {
     for (const record of records) {
-      if (!probe.armed) probe.noisy.add(record.target);
-      else if (!probe.noisy.has(record.target)) probe.changed = true;
+      // A background insertion into an element must not hide a different one made by the click.
+      const kinds =
+        record.type === "childList"
+          ? [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].map(
+              (node) => `${node.nodeName}.${(node as Element).getAttribute?.("class") ?? ""}`
+            )
+          : [record.attributeName ?? record.type];
+      const usual = probe.noisy.get(record.target) ?? new Set<string>();
+      probe.noisy.set(record.target, usual);
+      for (const kind of kinds) {
+        if (!probe.armed) usual.add(kind);
+        else if (!usual.has(kind)) probe.changed = true;
+      }
     }
   });
   const watch = (root: Node) => {

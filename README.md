@@ -173,7 +173,7 @@ Use a staging site with test accounts for state-changing flows. SiteIQ limits ou
 
 Checked in December 2026 on Windows 11 ARM64:
 
-- `npm test`: 146 tests pass and 1 is skipped. They drive real Chromium against pages with deliberately broken and working versions of the same feature. Typecheck, lint and production build pass.
+- `npm test`: 162 tests pass and 1 is skipped. They drive real Chromium against pages with deliberately broken and working versions of the same feature. Typecheck, lint and production build pass.
 - **Real sites:** SiteIQ itself and the Companio website. These scans found false alarms (a logo's label, a page-handled link, and two large downloads reported as unreachable), which were fixed. On SiteIQ the button check pressed 14 buttons and reported none as dead.
 
 That is two sites, so expect false alarms elsewhere and please report them. Not verified: the command on macOS or Linux, and scheduled checks on the hosted site.

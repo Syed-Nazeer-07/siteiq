@@ -131,7 +131,7 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
           <Row
             id="monitoring"
             title="Monitoring"
-            body="Find out if your site is down, slow, changed, or its certificate is about to expire. Scheduled checks run about once a day."
+            body="Find out if your site is down, slow, changed, or its certificate is about to expire. Scheduled checks run at most about once a day."
           >
             <p className="mb-2 text-sm text-[var(--text-subtle)]">Example response times</p>
             <div className="flex h-20 items-end gap-[3px]" aria-hidden="true">

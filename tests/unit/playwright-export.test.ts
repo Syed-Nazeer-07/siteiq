@@ -16,8 +16,21 @@ const PNG = Buffer.from(
 
 /** The same page, broken until `fixed` is set. */
 let fixed = false;
+/** Each thing here is fixed in a way that does not put the old text or address back. */
+const hard = () =>
+  `<!doctype html><link rel="icon" href="data:,"><title>Hard</title><p id="clock"></p>` +
+  `<script>setInterval(() => (document.getElementById("clock").textContent = Date.now()), 100)</script>` +
+  (fixed
+    ? `<button onclick="this.after('done')">Go</button><input name="coupon"><button onclick="this.after('in')">Sign</button>` +
+      `<a href="/about">About us</a><img src="/photo.png" alt="map">`
+    : `<button>Go</button><label>Coupon <input type="checkbox"></label><button>Design</button>` +
+      `<a href="/abut">About us</a><img src="/gone.png" alt="map">` +
+      `<script>throw new Error("request.get(x) is not a function")</script>`);
+
 const server = http.createServer((req, res) => {
-  if (req.url === "/") {
+  if (req.url === "/hard") {
+    res.writeHead(200, { "Content-Type": "text/html" }).end(hard());
+  } else if (req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(
       `<!doctype html><html lang="en"><head><title>Shop</title><link rel="icon" href="data:,">` +
         `<meta name="viewport" content="width=device-width"></head><body><main><h1>Shop</h1>` +
@@ -115,5 +128,30 @@ describe.skipIf(!findCachedChromiumExecutable())("an exported test", () => {
     expect(await playwright()).toEqual({ passed: 0, failed: tests });
     fixed = true;
     expect(await playwright()).toEqual({ passed: tests, failed: 0 });
+  }, 240_000);
+
+  it("judges the fixed page, not the old names and addresses", async () => {
+    const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const finding = (category: string, title: string, evidence_json: Record<string, unknown> = {}) => ({
+      category,
+      title,
+      page_url: `${origin}/hard`,
+      evidence_json,
+    });
+    const { code, tests } = buildPlaywrightTest([
+      finding("broken_button", 'Button does nothing: "Go"'),
+      finding("missing_field", 'Missing field: "coupon"'),
+      finding("broken_button", 'Missing UI control: "sign"'),
+      finding("broken_link", "Broken link (404): /abut", { href: `${origin}/abut`, text: "About us" }),
+      finding("broken_image", "Broken image asset: /gone.png", { src: "/gone.png", alt: "map", index: 0 }),
+      finding("js_error", "Uncaught JavaScript error: request.get(x)", { message: "request.get(x) is not a function" }),
+    ]);
+    expect(tests).toBe(6);
+    writeFileSync(path.join(dir, "exported.spec.ts"), code);
+
+    fixed = false;
+    expect(await playwright()).toEqual({ passed: 0, failed: 6 });
+    fixed = true;
+    expect(await playwright()).toEqual({ passed: 6, failed: 0 });
   }, 240_000);
 });

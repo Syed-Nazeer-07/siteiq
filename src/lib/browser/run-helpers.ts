@@ -1,6 +1,8 @@
 import type { BrowserContext, Locator, Page } from "playwright";
 import { getDb, type FindingSeverity } from "@/lib/db";
+import { checkDestructiveControl } from "@/lib/security/action-guard";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
+import { controlNames } from "./control-names";
 import { findEmailField, findField } from "./locate";
 
 export interface Aim {
@@ -131,11 +133,15 @@ export function brokenLinkFinding(
 }
 
 /** Images that finished loading with nothing to show. One still loading is not broken. */
-export function findBrokenImages(page: Page): Promise<Array<{ src: string; alt: string }>> {
+export function findBrokenImages(page: Page): Promise<Array<{ src: string; alt: string; index: number }>> {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll("img"))
       .filter((img) => img.complete && img.naturalWidth === 0)
-      .map((img) => ({ src: img.getAttribute("src") ?? "(no src)", alt: img.getAttribute("alt") ?? "" }))
+      .map((img) => ({
+        src: img.getAttribute("src") ?? "(no src)",
+        alt: img.getAttribute("alt") ?? "",
+        index: Array.from(document.images).indexOf(img),
+      }))
   );
 }
 
@@ -201,17 +207,17 @@ export function hasSignInForm(page: Page): Promise<boolean> {
     if (/sign[-_]?up|regist|reset/i.test(location.pathname + location.search)) return false;
     const button = shown[0]!.form?.querySelector<HTMLInputElement>("[type='submit'], button:not([type])");
     const label = button ? button.textContent || button.value : "";
-    return !/sign[\s-]?up|register|create|join|get started|reset|change|set password/i.test(label);
+    return !/sign[\s-]?up|register|create|join|get started|reset|change|set password|delete|remove|close account|deactivate/i.test(label);
   });
 }
 
-/** Whether the account got in, or null when there was no sign-in form to try. */
+/** Whether the account got in; null when there was no form to try; "refused" when its button is destructive. */
 export async function signIn(
   page: Page,
   creds: TestCredentials,
   recordStep: RecordStep,
   captureFrame: CaptureFrame
-): Promise<boolean | null> {
+): Promise<boolean | "refused" | null> {
   const password = page.locator("input[type='password']:visible").first();
   if (!creds.password || !(creds.email || creds.username)) return null;
   if ((await password.count()) === 0) return null;
@@ -219,15 +225,27 @@ export async function signIn(
   if (!user) return null;
 
   const started = Date.now();
-  await user.fill(creds.email ?? creds.username ?? "");
-  await password.fill(creds.password);
   const ownButtons = page
     .locator("form:has(input[type='password'])")
     .locator("button[type='submit'], button:not([type]), input[type='submit']");
   const submit = (await ownButtons.count()) > 0
     ? ownButtons.first()
     : page.locator("button[type='submit'], input[type='submit']").first();
-  const aim = (await submit.count()) > 0 ? await aimAt(page, submit) : null;
+  const found = (await submit.count()) > 0;
+  const safety = found ? checkDestructiveControl(await submit.evaluate(controlNames)) : { blocked: false as const };
+  if (safety.blocked) {
+    await recordStep({
+      action: "safety_guard",
+      target: "Authorized test login form",
+      status: "skipped",
+      detail: `The form's button is "${safety.name!.slice(0, 80)}", so it was not filled or pressed. ${safety.reason}`,
+      durationMs: Date.now() - started,
+    });
+    return "refused";
+  }
+  await user.fill(creds.email ?? creds.username ?? "");
+  await password.fill(creds.password);
+  const aim = found ? await aimAt(page, submit) : null;
   const frame = await captureFrame(page, "Test credentials entered");
 
   let signedIn = false;

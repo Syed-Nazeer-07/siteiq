@@ -14,6 +14,8 @@ export function controlNames(el: Element): string[] {
     .map((id) => (id ? root.getElementById(id) : null))
     .filter((node): node is HTMLElement => node !== null);
   const ownLabel = el.getAttribute("aria-label");
+  /** What each referenced element says, so that together they can be read as one name. */
+  const referenced: string[] = [];
   const sources = [
     ...labelledBy,
     el,
@@ -45,6 +47,7 @@ export function controlNames(el: Element): string[] {
       }
       node = walker.nextNode();
     }
+    if (labelledBy.includes(source as HTMLElement)) referenced.push(parts.join(" "));
     names.push(parts.join(" "), source.textContent ?? "", (source as HTMLElement).innerText ?? "");
 
     // An input button is named by its value; a <button>'s value is data, not a name.
@@ -54,6 +57,10 @@ export function controlNames(el: Element): string[] {
     names.push(...attributes);
   }
 
-  const tidy = names.map((name) => name.replace(/\s+/g, " ").trim().slice(0, 200)).filter(Boolean);
+  // `aria-labelledby="a b"` is read as one name: "Delete" and "account" make "Delete account".
+  if (referenced.length > 1) names.unshift(referenced.join(" "));
+
+  // Never shortened: the words that make a control destructive may come at the end.
+  const tidy = names.map((name) => name.replace(/\s+/g, " ").trim()).filter(Boolean);
   return [...new Set(tidy)];
 }

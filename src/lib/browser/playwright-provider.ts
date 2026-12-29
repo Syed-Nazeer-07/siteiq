@@ -364,8 +364,14 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       return { screenshotId: shot?.id ?? null, width: size.width, height: size.height, url, title };
     };
 
-    const outcomes: Array<{ action: string; status: string }> = [];
+    // Work an earlier attempt skipped stays untested unless this attempt gets to it.
+    const outcomes: Array<{ action: string; status: string; earlier?: string }> = earlierSteps
+      .filter((s) => s.status === "skipped")
+      .map((s) => ({ action: s.action, status: s.status, earlier: s.target ?? "" }));
     const recordStep = async (params: StepInput) => {
+      const target = redactSecrets(params.target, secretList);
+      const repeated = outcomes.findIndex((o) => o.action === params.action && o.earlier === target);
+      if (repeated >= 0) outcomes.splice(repeated, 1);
       outcomes.push({ action: params.action, status: params.status });
       stepCounter += 1;
       const number = stepCounter;
@@ -513,6 +519,16 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
               continue;
             }
             const c = compileNaturalLanguageTest(tc.instruction, run.target_url);
+            if (c.blockedReason) {
+              await recordStep({
+                action: "safety_guard",
+                target: tc.name,
+                status: "skipped",
+                detail: c.blockedReason,
+                durationMs: 5,
+              });
+              continue;
+            }
             compiledPlan.push(...c.steps);
             notUnderstood.push(...c.notUnderstood);
           }
@@ -782,7 +798,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         // Follow the link the way a visitor would when it is on screen; otherwise open the address.
         let res: Response | null = null;
         const link = linkFor.get(targetUrl);
-        if (link) {
+        // Clicking runs the page's own code, so without permission the address is simply opened.
+        if (link && ctx.website.is_authorized && ctx.website.ownership_confirmed) {
           const anchor = page.locator(`a[href=${JSON.stringify(link.raw)}]:not([target="_blank"]):visible`).first();
           if (
             (await anchor.count().catch(() => 0)) > 0 &&
@@ -1067,8 +1084,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         if (ctx.website.is_authorized && ctx.website.ownership_confirmed && ctx.decryptedCreds) {
           const form = pageAddress(page.url());
           const outcome = await signIn(page, ctx.decryptedCreds, recordStep, ctx.captureFrame);
-          if (outcome !== null) metrics.signedIn = outcome;
-          if (outcome) {
+          if (typeof outcome === "boolean") metrics.signedIn = outcome;
+          if (outcome === true) {
             maxPages += 3;
             const landed = pageAddress(page.url());
             // Scanned again even if already seen: signed in, it is a different page.

@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator, Page, Response } from "playwright";
+import type { BrowserContext, Frame as BrowserFrame, Locator, Page, Response } from "playwright";
 import { getDb, type RunMetrics, type TestRunRecord } from "@/lib/db";
 import { checkDestructiveControl, checkDestructiveElementTarget } from "@/lib/security/action-guard";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
@@ -68,12 +68,25 @@ async function refuseRisky(
 
 /** Clicks and waits out any page load it starts, noting the status the new page answered with. */
 async function follow(page: Page, locator: Locator) {
-  const navigation: Promise<Response | null> = page
-    .waitForNavigation({ waitUntil: "domcontentloaded", timeout: 15_000 })
-    .catch(() => null);
-  const effect = await clickAndObserve(page, locator);
-  const response = effect ? await navigation : null;
-  return { effect, status: response?.status() ?? 0 };
+  let status = 0;
+  let moved = false;
+  const onResponse = (res: Response) => {
+    if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) status = res.status();
+  };
+  const onMove = (frame: BrowserFrame) => {
+    if (frame === page.mainFrame()) moved = true;
+  };
+  page.on("response", onResponse).on("framenavigated", onMove);
+  try {
+    const effect = await clickAndObserve(page, locator);
+    // Some pages only move on once a request of their own has answered.
+    if (effect && !moved) {
+      await page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 2000 }).catch(() => {});
+    }
+    return { effect, status };
+  } finally {
+    page.off("response", onResponse).off("framenavigated", onMove);
+  }
 }
 
 export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok" | "stopped" | "captcha"> {
@@ -304,7 +317,7 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
         const form = await hasSignInForm(page);
         if (form) ctx.metrics.signInPage = page.url();
         const outcome = allowed ? await signIn(page, ctx.decryptedCreds!, recordStep, captureFrame) : null;
-        if (outcome !== null) ctx.metrics.signedIn = outcome;
+        if (typeof outcome === "boolean") ctx.metrics.signedIn = outcome;
         if (outcome === null) {
           await recordStep({
             action: "login_flow",

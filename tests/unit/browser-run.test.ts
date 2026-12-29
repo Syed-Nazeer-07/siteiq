@@ -120,8 +120,8 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
       project_id: project.id,
       name: "Fixture",
       url: base,
-      is_authorized: false,
-      ownership_confirmed: false,
+      is_authorized: true,
+      ownership_confirmed: true,
     });
     const run = await db.createTestRun({
       workspace_id: ws.id,
@@ -191,6 +191,75 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
       steps: await db.listExecutionSteps(ws.id, run.id),
     };
   };
+
+  /** A run on a site of its own, with whatever the case needs to differ. */
+  const plainRun = async (
+    slug: string,
+    options: { authorized: boolean; mode: "auto" | "custom"; instruction?: string; skippedBefore?: string }
+  ) => {
+    const db = getDb();
+    const user = await db.createUser({ email: `${slug}@example.test`, name: slug, password_hash: null });
+    const ws = await db.createWorkspace({ name: slug, slug, owner_id: user.id });
+    const project = await db.createProject({ workspace_id: ws.id, name: "P" });
+    const website = await db.createWebsite({
+      workspace_id: ws.id,
+      project_id: project.id,
+      name: "Fixture",
+      url: `${base}club`,
+      is_authorized: options.authorized,
+      ownership_confirmed: options.authorized,
+    });
+    let run = await db.createTestRun({
+      workspace_id: ws.id,
+      project_id: project.id,
+      website_id: website.id,
+      mode: options.mode,
+      target_url: `${base}club`,
+    });
+    if (options.skippedBefore) {
+      await db.createExecutionStep({
+        workspace_id: ws.id,
+        run_id: run.id,
+        step_number: 1,
+        action: "not_understood",
+        target: options.skippedBefore,
+        status: "skipped",
+        detail: "Not tested.",
+        duration_ms: 0,
+      });
+      run = { ...run, attempt_count: 2 };
+    }
+    const testCases = options.instruction
+      ? [{ name: "Case", instruction: options.instruction, enabled: true } as never]
+      : [];
+    await new PlaywrightBrowserProvider().executeTestRun({ run, website, testCases });
+    return {
+      verdict: (await db.getTestRun(ws.id, run.id))?.metrics_json?.verdict,
+      steps: await db.listExecutionSteps(ws.id, run.id),
+    };
+  };
+
+  it("clicks nothing on a site it has no permission to use", async () => {
+    const { steps } = await plainRun("no-permission", { authorized: false, mode: "auto" });
+    expect(steps.filter((s) => s.action === "click")).toEqual([]);
+    // The linked pages are still opened by their address.
+    expect(steps.filter((s) => s.action === "audit_links").length).toBeGreaterThan(1);
+  }, 120_000);
+
+  it("does not pass a saved case that was blocked for safety", async () => {
+    const { verdict, steps } = await plainRun("blocked-case", {
+      authorized: true,
+      mode: "custom",
+      instruction: "click delete-account button",
+    });
+    expect(steps.map((s) => `${s.action} ${s.status}`)).toContain("safety_guard skipped");
+    expect(verdict).toBe("incomplete");
+  }, 90_000);
+
+  it("remembers what an earlier attempt skipped", async () => {
+    const { verdict } = await plainRun("retried", { authorized: false, mode: "auto", skippedBefore: "do a backflip" });
+    expect(verdict).toBe("incomplete");
+  }, 120_000);
 
   it("finds the button that does nothing during an automatic scan", async () => {
     const { dead, steps } = await signupRun("auto-dead", "auto");

@@ -18,6 +18,9 @@ const WORKING: Record<string, string> = {
   field: `<input><button onclick="document.querySelector('input').value='x'">go</button>`,
   delayed: `<button onclick="setTimeout(()=>document.body.append('hi'),1500)">go</button>`,
   scroll: `<button onclick="window.scrollTo(0,2000)">go</button><div style="height:4000px"></div>`,
+  noisyBody:
+    `<button onclick="document.body.append(document.createElement('dialog'))">go</button>` +
+    `<script>setInterval(()=>{const s=document.createElement('span');document.body.append(s);s.remove()},100)</script>`,
   shadow: `<div id="h"></div><button onclick="root.textContent='x'">go</button><script>const root=document.getElementById('h').attachShadow({mode:'open'})</script>`,
 };
 
@@ -47,7 +50,8 @@ describe.skipIf(!findCachedChromiumExecutable())("what a click does", () => {
       })
     );
     const page = await context.newPage();
-    await page.goto("http://fixture.test/");
+    // Secure, or the browser offers the page no clipboard at all.
+    await page.goto("https://fixture.test/");
     const effect = await clickAndObserve(page, page.locator("button"));
     await context.close();
     return effect;
@@ -55,6 +59,10 @@ describe.skipIf(!findCachedChromiumExecutable())("what a click does", () => {
 
   it.concurrent.each(Object.entries(WORKING))("sees the effect of a %s button", async (_name, html) => {
     expect(await press(html)).not.toBeNull();
+  }, 30_000);
+
+  it("sees a copy to the clipboard", async () => {
+    expect(await press(WORKING.clipboard!)).toBe("called writeText");
   }, 30_000);
 
   it.concurrent.each(Object.entries(DEAD))("reports a %s button as doing nothing", async (_name, html) => {

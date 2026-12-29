@@ -54,7 +54,7 @@ export function checkDestructiveElementTarget(labelOrSelector: string): Destruct
     if (pat.test(normalized)) {
       return {
         blocked: true,
-        reason: `Target "${normalized}" matches a protected destructive action selector.`,
+        reason: `Target "${normalized.slice(0, 80)}" matches a protected destructive action selector.`,
       };
     }
   }

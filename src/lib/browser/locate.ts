@@ -5,7 +5,7 @@ export type ControlRole = "button" | "link" | "menuitem" | "tab" | "switch" | "c
 const CLICKABLE: ControlRole[] = ["button", "link", "menuitem", "tab", "switch", "checkbox", "radio"];
 
 /** Anything text can be typed into. */
-const EDITABLE =
+export const EDITABLE =
   "input:not([type='checkbox'], [type='radio'], [type='submit'], [type='button'], [type='reset'], " +
   "[type='file'], [type='image'], [type='hidden']), textarea, [contenteditable]:not([contenteditable='false'])";
 
@@ -13,7 +13,7 @@ const EDITABLE =
  * The exact name, then the name as whole words. "signup", "sign up" and "sign-up" are
  * the same name; "sign" is not part of "Design".
  */
-function namePatterns(target: string): RegExp[] {
+export function namePatterns(target: string): RegExp[] {
   const flexible = target
     .trim()
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")

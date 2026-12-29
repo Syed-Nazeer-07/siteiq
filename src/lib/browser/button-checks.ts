@@ -8,6 +8,16 @@ import { deadClickFinding, type AddFinding, type RecordStep } from "./run-helper
 /** Shared by all pages of a run, so one button-heavy page cannot use up the whole time limit. */
 export const MAX_BUTTON_CHECKS = 20;
 
+/** Runs in the page, so it uses nothing from this module. */
+function buttonState(el: Element) {
+  return {
+    // `form="id"` ties a button to a form it is not inside.
+    form: Boolean(el.closest("form") || (el as HTMLButtonElement).form),
+    inactive: el.matches(":disabled, [aria-disabled='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current]"),
+    markup: el.outerHTML,
+  };
+}
+
 interface ButtonCheckContext {
   page: Page;
   metrics: RunMetrics;
@@ -24,7 +34,7 @@ interface ButtonCheckContext {
  */
 export async function checkButtons(ctx: ButtonCheckContext, urls: string[]): Promise<boolean> {
   const { page, metrics, addFinding, recordStep, deadline, halted } = ctx;
-  /** Buttons already pressed, so a header repeated on every page is pressed once. */
+  /** Pressed on earlier pages, so a header repeated on every page is pressed once. */
   const done = new Set<string>();
   let total = 0;
 
@@ -42,19 +52,14 @@ export async function checkButtons(ctx: ButtonCheckContext, urls: string[]): Pro
     let pressed = 0;
     let dead = 0;
     const left = { risky: 0, form: 0, inactive: 0, repeat: 0, limit: 0, time: 0, blocked: 0 };
+    // Two buttons on one page can look alike and do different things, so these only count from the next page.
+    const pressedHere: string[] = [];
 
     try {
       await open(url);
       const controls = page.locator("button:visible, [role='button']:visible");
-      const found = await controls.evaluateAll((els) =>
-        els.map((el) => ({
-          form: Boolean(el.closest("form")),
-          inactive: el.matches(
-            ":disabled, [aria-disabled='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current]"
-          ),
-          markup: el.outerHTML,
-        }))
-      );
+      const found: Array<ReturnType<typeof buttonState>> = [];
+      for (const control of await controls.all()) found.push(await control.evaluate(buttonState));
 
       let fresh = true;
       for (const [index, button] of found.entries()) {
@@ -69,15 +74,19 @@ export async function checkButtons(ctx: ButtonCheckContext, urls: string[]): Pro
               await open(url);
               fresh = true;
             }
+            // The reloaded page may not match the one first read, so look again before pressing.
+            const now = await controls.nth(index).evaluate(buttonState);
             const names = await controls.nth(index).evaluate(controlNames);
-            if (!isSafeUnpromptedControl(names)) left.risky += 1;
+            if (now.form) left.form += 1;
+            else if (now.inactive) left.inactive += 1;
+            else if (!isSafeUnpromptedControl(names)) left.risky += 1;
             else if (total >= MAX_BUTTON_CHECKS) left.limit += 1;
             else if (Date.now() > deadline) left.time += 1;
             else {
               const label = names[0]!.slice(0, 80);
               fresh = false;
               const effect = await clickAndObserve(page, controls.nth(index));
-              done.add(button.markup);
+              pressedHere.push(now.markup);
               total += 1;
               pressed += 1;
               if (effect) continue;
@@ -109,6 +118,8 @@ export async function checkButtons(ctx: ButtonCheckContext, urls: string[]): Pro
       });
       continue;
     }
+
+    for (const markup of pressedHere) done.add(markup);
 
     const reasons = [
       [left.risky, "with a risky or missing name"],

@@ -21,9 +21,13 @@ export interface AccessibilityProblem {
 const severity = (impact: ImpactValue | undefined): FindingSeverity =>
   impact === "critical" ? "high" : impact === "serious" ? "medium" : "low";
 
+/** Inside shadow roots axe gives a list per element; a CSS locator reads them as descendants. */
+const selectorFor = (node: AxeResults["violations"][number]["nodes"][number]) => node.target.flat().join(" ");
+
 /**
  * axe reports a logo such as "SiteI" plus a drawn "Q", labelled "SiteIQ home", as a label
- * that leaves out the visible text. When every piece of text is part of the label, it does not.
+ * that leaves out the visible text. When a picture finishes a word and the text on screen is
+ * part of the label as written, it does not.
  */
 async function withoutSplitWords(page: Page, violations: AxeResults["violations"]) {
   const kept: AxeResults["violations"] = [];
@@ -35,19 +39,20 @@ async function withoutSplitWords(page: Page, violations: AxeResults["violations"
     const nodes: typeof violation.nodes = [];
     for (const node of violation.nodes) {
       const covered = await page
-        .locator(node.target.join(" "))
+        .locator(selectorFor(node))
         .first()
         .evaluate((el) => {
           const label = (el.getAttribute("aria-label") ?? "").replace(/\s+/g, "").toLowerCase();
+          if (!el.querySelector("svg, img")) return false;
           const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-          let pieces = 0;
+          let onScreen = "";
           while (walker.nextNode()) {
-            const text = (walker.currentNode.nodeValue ?? "").replace(/\s+/g, "").toLowerCase();
-            if (!text) continue;
-            if (!label.includes(text)) return false;
-            pieces += 1;
+            // Text kept only for screen readers is a pixel across at most.
+            const box = walker.currentNode.parentElement!.getBoundingClientRect();
+            if (box.width > 1 && box.height > 1) onScreen += walker.currentNode.nodeValue ?? "";
           }
-          return pieces > 0;
+          const text = onScreen.replace(/\s+/g, "").toLowerCase();
+          return text.length > 0 && label.includes(text);
         })
         .catch(() => false);
       if (!covered) nodes.push(node);
@@ -74,7 +79,7 @@ export async function findAccessibilityProblems(
     unsure: results.incomplete.length,
     problems: (await withoutSplitWords(page, results.violations)).map((v) => {
       const count = v.nodes.length;
-      const selector = v.nodes[0]?.target.join(" ") ?? null;
+      const selector = v.nodes[0] ? selectorFor(v.nodes[0]) : null;
       return {
         rule: v.id,
         severity: severity(v.impact),

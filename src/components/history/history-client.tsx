@@ -34,9 +34,10 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
       return;
     }
     try {
-      const r = await fetch(`/api/runs?status=${encodeURIComponent(nextStatus)}&limit=50`);
+      // Filtered here, on the word shown: a failed test is stored as a completed run.
+      const r = await fetch("/api/runs?limit=50");
       const d = (await r.json()) as { items?: TestRunRecord[] };
-      setRuns(d.items ?? []);
+      setRuns((d.items ?? []).filter((run) => runOutcome(run) === nextStatus));
     } catch {
       // Keep current list on transient error
     }
@@ -76,8 +77,9 @@ export function HistoryClient({ initialRuns }: { initialRuns: TestRunRecord[] })
           className="w-44"
         >
           <option value="">All statuses</option>
-          <option value="completed">Completed</option>
+          <option value="passed">Passed</option>
           <option value="failed">Failed</option>
+          <option value="incomplete">Not fully tested</option>
           <option value="running">Running</option>
           <option value="stopped">Stopped</option>
         </Select>

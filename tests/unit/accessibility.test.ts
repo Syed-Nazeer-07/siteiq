@@ -49,7 +49,10 @@ describe.skipIf(!findCachedChromiumExecutable())("accessibility check", () => {
   });
 
   it("accepts a logo whose last letter is drawn", async () => {
-    const logo = `<a href="#" aria-label="Acme home"><span>Acm</span><svg width="10" height="10"></svg></a>`;
+    // The full name is there too, for screen readers only, as on SiteIQ's own header.
+    const logo =
+      `<a href="#" aria-label="Acme home"><span style="position:absolute;width:1px;height:1px;overflow:hidden">Acme</span>` +
+      `<span>Acm</span><svg width="10" height="10"></svg></a>`;
     expect((await check(doc(`<main><h1>Home</h1>${logo}</main>`))).problems).toEqual([]);
   });
 
@@ -57,6 +60,24 @@ describe.skipIf(!findCachedChromiumExecutable())("accessibility check", () => {
     const button = `<button aria-label="Submit form">Send message</button>`;
     const { problems } = await check(doc(`<main><h1>Home</h1>${button}</main>`));
     expect(problems.map((p) => p.rule)).toEqual(["label-content-name-mismatch"]);
+  });
+
+  it("reports words given in a different order, icon or not", async () => {
+    const button =
+      `<button aria-label="Account delete"><span>Delete </span><span>account</span><svg width="10" height="10"></svg></button>`;
+    const { problems } = await check(doc(`<main><h1>Home</h1>${button}</main>`));
+    expect(problems.map((p) => p.rule)).toEqual(["label-content-name-mismatch"]);
+  });
+
+  it("names an element inside a shadow root with a selector that finds it", async () => {
+    const html = doc(
+      `<main><h1>Home</h1><div id="host"></div></main>` +
+        `<script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML = '<img src="data:,">'</script>`
+    );
+    const { problems } = await check(html);
+    const selector = problems.find((p) => p.rule === "image-alt")!.selector!;
+    expect(selector).toBe("#host img");
+    expect(await page.locator(selector).count()).toBe(1);
   });
 
   it("works on a page whose policy forbids inline scripts", async () => {

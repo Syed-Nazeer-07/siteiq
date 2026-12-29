@@ -40,6 +40,20 @@ describe.skipIf(!findCachedChromiumExecutable())("reading what a control is call
     expect(checkDestructiveControl(await names(html)).blocked).toBe(true);
   });
 
+  it("reads several referenced elements as one name", async () => {
+    const found = await names(
+      `<span id="a">Delete</span><span id="b">account</span><button id="x" aria-labelledby="a b">x</button>`
+    );
+    expect(found).toContain("Delete account");
+    expect(checkDestructiveControl(found).blocked).toBe(true);
+  });
+
+  it("sees a destructive word at the end of a very long name", async () => {
+    const found = await names(`<button id="x" aria-label="${"A".repeat(201)} Delete account">x</button>`);
+    expect(checkDestructiveControl(found).blocked).toBe(true);
+    expect(isSafeUnpromptedControl(found)).toBe(false);
+  });
+
   it("lets the automatic scan press an ordinary button", async () => {
     expect(isSafeUnpromptedControl(await names(`<button id="x" value="1">Show details</button>`))).toBe(true);
   });

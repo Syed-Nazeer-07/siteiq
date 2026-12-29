@@ -22,7 +22,7 @@ export interface CompilationResult {
 
 const VERBS =
   "open|visit|load|go|navigate|click|press|tap|fill|type|enter|check|verify|assert|confirm|make|ensure|expect|" +
-  "test|run|audit|log|sign|take|capture|add|submit|select|search|scroll|see|wait";
+  "test|run|audit|log|sign|take|capture|add|submit|select|search|scroll|see|wait|inspect|put|look|find|scan";
 
 /** Commas, sentence ends, and "and"/"then" only where another action follows. */
 const SEPARATOR = new RegExp(
