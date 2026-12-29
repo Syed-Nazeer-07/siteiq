@@ -13,6 +13,7 @@ describe.skipIf(!findCachedChromiumExecutable())("under the background worker's 
     );
     const steps = JSON.parse(stdout.trim().split("\n").pop()!) as { auto: string[]; nl: string[] };
     expect(steps.auto).toContain("audit_buttons failed: Pressed 2 buttons. 1 did nothing.");
+    expect(steps.auto.find((s) => s.startsWith("audit_accessibility"))).toContain("axe-core found");
     expect(steps.nl.filter((s) => s.startsWith("click ") || s.startsWith("result "))).toEqual([
       expect.stringContaining("click passed"),
       expect.stringContaining("result passed"),

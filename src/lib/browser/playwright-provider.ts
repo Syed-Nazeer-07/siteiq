@@ -14,6 +14,7 @@ import { saveArtifactBuffer } from "@/lib/storage";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
 import { controlNames } from "./control-names";
 import { checkButtons } from "./button-checks";
+import { findAccessibilityProblems } from "./accessibility";
 import { runVerdict } from "@/lib/verdict";
 import {
   aimAt,
@@ -1077,130 +1078,22 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     recordStep: (params: StepInput) => Promise<string | null>
   ): Promise<void> {
     const start = Date.now();
-    const a11y = await page.evaluate(() => {
-      const issues: Array<{ rule: string; severity: "high" | "medium" | "low"; detail: string; selector?: string }> = [];
-
-      if (!document.documentElement.getAttribute("lang")?.trim()) {
-        issues.push({ rule: "html-has-lang", severity: "medium", detail: "Document <html> element lacks a lang attribute.", selector: "html" });
-      }
-      if (!document.title?.trim()) {
-        issues.push({ rule: "document-title", severity: "medium", detail: "Document is missing a non-empty <title> element.", selector: "head > title" });
-      }
-
-      const imgsMissingAlt = Array.from(document.querySelectorAll("img")).filter((img) => {
-        const alt = img.getAttribute("alt");
-        const role = img.getAttribute("role");
-        return alt === null && role !== "presentation" && role !== "none";
+    let result;
+    try {
+      result = await findAccessibilityProblems(page);
+    } catch {
+      await recordStep({
+        action: "audit_accessibility",
+        target: page.url(),
+        status: "skipped",
+        detail: "The accessibility check could not run on this page.",
+        durationMs: Date.now() - start,
       });
-      if (imgsMissingAlt.length > 0) {
-        issues.push({
-          rule: "image-alt",
-          severity: "high",
-          detail: `${imgsMissingAlt.length} image(s) are missing an alt attribute.`,
-          selector: `img[src="${imgsMissingAlt[0]!.getAttribute("src") ?? ""}"]`,
-        });
-      }
+      return;
+    }
+    const { problems, unsure } = result;
 
-      const unlabeledInputs = Array.from(
-        document.querySelectorAll("input:not([type='hidden']):not([type='submit']):not([type='button']), select, textarea")
-      ).filter((el) => {
-        const id = el.getAttribute("id");
-        const hasLabelFor = id ? Boolean(document.querySelector(`label[for="${CSS.escape(id)}"]`)) : false;
-        const hasWrappingLabel = Boolean(el.closest("label"));
-        const hasAria = Boolean(el.getAttribute("aria-label") || el.getAttribute("aria-labelledby"));
-        return !hasLabelFor && !hasWrappingLabel && !hasAria;
-      });
-      if (unlabeledInputs.length > 0) {
-        const first = unlabeledInputs[0]!;
-        issues.push({
-          rule: "form-label",
-          severity: "high",
-          detail: `${unlabeledInputs.length} form control(s) lack an associated <label> or aria-label.`,
-          selector: first.getAttribute("name") ? `[name="${first.getAttribute("name")}"]` : first.tagName.toLowerCase(),
-        });
-      }
-
-      const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((h) =>
-        Number(h.tagName.slice(1))
-      );
-      if (headings.length > 0 && !headings.includes(1)) {
-        issues.push({ rule: "page-has-h1", severity: "low", detail: "Page has headings but no primary <h1> landmark." });
-      }
-      for (let i = 1; i < headings.length; i += 1) {
-        if (headings[i]! - headings[i - 1]! > 1) {
-          issues.push({
-            rule: "heading-order",
-            severity: "low",
-            detail: `Heading hierarchy skipped from h${headings[i - 1]} to h${headings[i]}.`,
-          });
-          break;
-        }
-      }
-
-      // Contrast math on sample text elements (inlined without inner named functions for bundler safety)
-      let lowContrastCount = 0;
-      let lowContrastSample = "";
-      const textEls = Array.from(document.querySelectorAll("p, a, span, li, label, button")).slice(0, 60);
-      for (const el of textEls) {
-        if (!el.textContent?.trim()) continue;
-        const style = getComputedStyle(el);
-        if (style.display === "none" || style.visibility === "hidden") continue;
-        const fgMatch = style.color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (!fgMatch) continue;
-        const fgR = Number(fgMatch[1]);
-        const fgG = Number(fgMatch[2]);
-        const fgB = Number(fgMatch[3]);
-
-        let bgR = 255;
-        let bgG = 255;
-        let bgB = 255;
-        let cur: Element | null = el;
-        while (cur) {
-          const bgMatch = getComputedStyle(cur).backgroundColor.match(
-            /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/
-          );
-          if (bgMatch) {
-            const alpha = bgMatch[4] !== undefined ? Number(bgMatch[4]) : 1;
-            if (alpha > 0.1) {
-              bgR = Number(bgMatch[1]);
-              bgG = Number(bgMatch[2]);
-              bgB = Number(bgMatch[3]);
-              break;
-            }
-          }
-          cur = cur.parentElement;
-        }
-
-        const fgN = [fgR, fgG, fgB].map((v) => {
-          const c = v / 255;
-          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-        });
-        const bgN = [bgR, bgG, bgB].map((v) => {
-          const c = v / 255;
-          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-        });
-        const l1 = 0.2126 * fgN[0]! + 0.7152 * fgN[1]! + 0.0722 * fgN[2]!;
-        const l2 = 0.2126 * bgN[0]! + 0.7152 * bgN[1]! + 0.0722 * bgN[2]!;
-        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-        if (ratio < 4.5) {
-          lowContrastCount += 1;
-          if (!lowContrastSample) {
-            lowContrastSample = `"${el.textContent.trim().slice(0, 40)}" (contrast ${ratio.toFixed(2)}:1)`;
-          }
-        }
-      }
-      if (lowContrastCount > 0) {
-        issues.push({
-          rule: "color-contrast",
-          severity: "medium",
-          detail: `${lowContrastCount} element(s) fall below WCAG AA 4.5:1 text contrast, e.g. ${lowContrastSample}.`,
-        });
-      }
-
-      return issues;
-    });
-
-    for (const issue of a11y) {
+    for (const issue of problems) {
       metrics.a11yIssues = (metrics.a11yIssues ?? 0) + 1;
       addFinding({
         category: "accessibility",
@@ -1208,16 +1101,18 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         title: `Accessibility (${issue.rule})`,
         description: issue.detail,
         pageUrl: page.url(),
-        selector: issue.selector ?? null,
-        evidence: issue,
+        selector: issue.selector,
+        evidence: { ...issue },
       });
     }
 
     await recordStep({
       action: "audit_accessibility",
       target: page.url(),
-      status: a11y.length > 0 ? "failed" : "passed",
-      detail: `WCAG DOM check found ${a11y.length} accessibility issue(s)`,
+      status: problems.length > 0 ? "failed" : "passed",
+      detail:
+        `axe-core found ${problems.length} accessibility ${problems.length === 1 ? "problem" : "problems"}.` +
+        (unsure ? ` ${unsure} ${unsure === 1 ? "rule needs" : "rules need"} a manual check.` : ""),
       durationMs: Date.now() - start,
     });
   }

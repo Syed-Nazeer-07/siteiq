@@ -10,5 +10,6 @@ describe("fix advice", () => {
     expect(defaultCauseAndFix(finding("heading-order")).fix).toContain("heading levels");
     expect(defaultCauseAndFix(finding("heading-order")).fix).not.toContain("alt");
     expect(defaultCauseAndFix(finding("image-alt")).fix).toContain("alt text");
+    expect(defaultCauseAndFix(finding("label")).fix).toContain("<label>");
   });
 });

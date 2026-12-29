@@ -137,6 +137,11 @@ const ACCESSIBILITY_FIXES: Record<string, string> = {
   "form-label": "Connect a <label> to each form field, or add an aria-label.",
   "page-has-h1": "Add one <h1> that names the page.",
   "heading-order": "Use heading levels in order. After an <h1> comes an <h2>, not an <h3>.",
+  label: "Connect a <label> to each form field, or add an aria-label.",
+  "select-name": "Connect a <label> to each drop-down, or add an aria-label.",
+  "button-name": "Give each button visible text or an aria-label.",
+  "link-name": "Give each link text that says where it goes, or add an aria-label.",
+  "page-has-heading-one": "Add one <h1> that names the page.",
   "color-contrast": "Darken the text or lighten its background until the contrast is at least 4.5 to 1.",
 };
 

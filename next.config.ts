@@ -2,7 +2,7 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["playwright", "playwright-core", "@sparticuz/chromium", "nodemailer"],
+  serverExternalPackages: ["playwright", "playwright-core", "@sparticuz/chromium", "nodemailer", "axe-core"],
   // The serverless browser binary and Playwright's data files are read at run time,
   // so tracing must be told about them. They are about 90 MB, so only routes that can
   // start a browser get them: a new route that runs queued work has to be added here.
