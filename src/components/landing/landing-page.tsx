@@ -11,7 +11,6 @@ const WRAP = "mx-auto w-full max-w-[86rem] px-5 sm:px-8";
 const NAV = [
   { href: "#testing", label: "Testing" },
   { href: "#monitoring", label: "Monitoring" },
-  { href: "#competitors", label: "Competitors" },
   { href: "#faq", label: "Questions" },
 ];
 
@@ -145,16 +144,6 @@ export function LandingPage({ isAuthenticated }: { isAuthenticated: boolean }) {
               ))}
             </div>
             <Line label="One slow response" value="flagged" />
-          </Row>
-          <Row
-            id="competitors"
-            title="Competitors"
-            body="Save snapshots of public competitor pages and see pricing, feature and message changes side by side. Robots rules are respected."
-          >
-            <p className="mb-1 text-sm text-[var(--text-subtle)]">Example change</p>
-            <Line label="Pro plan, before" value={<span className="strike">$19</span>} />
-            <Line label="Pro plan, after" value="$24" className="text-[var(--accent)]" />
-            <Line label="Annual billing" value="added" />
           </Row>
           <Row
             id="reports"

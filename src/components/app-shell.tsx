@@ -39,7 +39,6 @@ const SECTIONS: Section[] = [
     ],
   },
   { href: "/app/monitoring", label: "Monitoring" },
-  { href: "/app/competitors", label: "Competitors" },
   { href: "/app/reports", label: "Reports" },
 ];
 
