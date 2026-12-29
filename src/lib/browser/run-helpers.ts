@@ -1,6 +1,7 @@
 import type { BrowserContext, Locator, Page } from "playwright";
 import { getDb, type FindingSeverity } from "@/lib/db";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
+import { findEmailField, findField } from "./locate";
 
 export interface Aim {
   cursor: { x: number; y: number };
@@ -177,9 +178,10 @@ export async function signIn(
   captureFrame: CaptureFrame
 ): Promise<boolean> {
   const password = page.locator("input[type='password']").first();
-  const user = page.locator("input[type='email'], input[name*='email' i], input[name*='user' i]").first();
   if (!creds.password || !(creds.email || creds.username)) return false;
-  if ((await password.count()) === 0 || (await user.count()) === 0) return false;
+  if ((await password.count()) === 0) return false;
+  const user = (await findEmailField(page)) ?? (await findField(page, "user")) ?? (await findField(page, "username"));
+  if (!user) return false;
 
   const started = Date.now();
   await user.fill(creds.email ?? creds.username ?? "");

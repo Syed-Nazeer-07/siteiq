@@ -3,6 +3,7 @@ import { getDb, type RunMetrics, type TestRunRecord } from "@/lib/db";
 import { checkDestructiveElementTarget } from "@/lib/security/action-guard";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
 import { clickAndObserve } from "./click-effect";
+import { findControl, findEmailField, findField } from "./locate";
 import type { CompiledStepAction } from "./nl-compiler";
 import {
   aimAt,
@@ -40,31 +41,30 @@ export interface ScriptedRunContext {
 const EMAIL_REJECTION =
   /(?:invalid|valid|correct)\s+e-?mail|e-?mail[^.\n]{0,40}(?:invalid|not valid|incorrect)|enter (?:a|an) valid/gi;
 
-function buildFlexibleTargetRegex(target: string): RegExp {
-  const escaped = target.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // Allow optional whitespace/hyphen between common compound words like "signup" <-> "sign up"
-  const flex = escaped
-    .replace(/signup/gi, "sign[\\s-]*up")
-    .replace(/signin/gi, "sign[\\s-]*in")
-    .replace(/login/gi, "log[\\s-]*in")
-    .replace(/\\s\+/g, "[\\s-]+");
-  return new RegExp(flex, "i");
-}
-
-/** A form field by its label, placeholder, name or type, in that order of preference. */
-function findField(page: Page, target: string): Locator {
-  const quoted = target.replace(/["\\]/g, "\\$&");
-  const editable = page.locator("input, textarea, [contenteditable='true']");
-  return page
-    .getByLabel(target)
-    .and(editable)
-    .or(page.getByPlaceholder(target))
-    .or(
-      page.locator(
-        `input[name*="${quoted}" i], textarea[name*="${quoted}" i], input[type="${quoted}" i]`
-      )
-    )
-    .first();
+/**
+ * Looser matching can reach a control the typed words did not describe, so its own
+ * name is checked too. Records the refusal and returns true when it must not be pressed.
+ */
+async function refuseRisky(
+  locator: Locator,
+  asked: string,
+  recordStep: RecordStep,
+  took: () => number
+): Promise<boolean> {
+  const name = await locator.evaluate((el) =>
+    (el.getAttribute("aria-label") || (el as HTMLInputElement).value || el.textContent || el.getAttribute("title") || "")
+      .trim()
+  );
+  const safety = checkDestructiveElementTarget(name);
+  if (!safety.blocked) return false;
+  await recordStep({
+    action: "safety_guard",
+    target: asked,
+    status: "skipped",
+    detail: `"${asked}" matched "${name.slice(0, 80)}". ${safety.reason}`,
+    durationMs: took(),
+  });
+  return true;
 }
 
 /** Clicks and waits out any page load it starts, noting the status the new page answered with. */
@@ -144,11 +144,9 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
         });
       } else if (step.type === "navigate_link") {
         const keyword = step.keyword.replace(/^\//, "").toLowerCase();
-        const link = page
-          .locator("a, button")
-          .filter({ hasText: buildFlexibleTargetRegex(keyword) })
-          .first();
-        if ((await link.count()) > 0) {
+        const link = await findControl(page, keyword, ["link", "button", "menuitem", "tab"]);
+        if (link && (await refuseRisky(link, step.keyword, recordStep, took))) continue;
+        if (link) {
           const aim = await aimAt(page, link);
           const frame = await captureFrame(page, `Before clicking "${step.keyword}"`);
           const { effect, status } = await follow(page, link);
@@ -188,7 +186,7 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
             target: step.keyword,
             status: "failed",
             detail:
-              `No link or button named "${step.keyword}" on ${from}.` +
+              `No visible link or button named "${step.keyword}" on ${from}.` +
               (exists ? ` Opened ${direct} directly so the remaining steps could run.` : ""),
             page,
             isFailure: true,
@@ -216,16 +214,13 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
           });
           continue;
         }
-        const locator = page
-          .locator("button, a, [role='button'], input[type='submit']")
-          .filter({ hasText: buildFlexibleTargetRegex(step.target) })
-          .first();
-        if ((await locator.count()) === 0) {
+        const locator = await findControl(page, step.target);
+        if (!locator) {
           const shotId = await recordStep({
             action: "click",
             target: step.target,
             status: "failed",
-            detail: `Control "${step.target}" not found on ${page.url()}`,
+            detail: `No visible control named "${step.target}" on ${page.url()}`,
             page,
             isFailure: true,
             durationMs: took(),
@@ -241,6 +236,7 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
           continue;
         }
 
+        if (await refuseRisky(locator, step.target, recordStep, took)) continue;
         const aim = await aimAt(page, locator);
         const frame = await captureFrame(page, `Before clicking "${step.target}"`);
         const previous = page.url();
@@ -270,8 +266,8 @@ export async function executeScriptedSteps(ctx: ScriptedRunContext): Promise<"ok
         });
         if (!effect) addFinding(deadClickFinding(step.target, page.url(), shotId));
       } else if (step.type === "fill") {
-        const field = findField(page, step.target);
-        if ((await field.count()) > 0) {
+        const field = await findField(page, step.target);
+        if (field) {
           const aim = await aimAt(page, field);
           await field.fill(step.value);
           await recordStep({
@@ -403,8 +399,8 @@ async function checkEmailValidation(ctx: ScriptedRunContext, took: () => number)
     return;
   }
 
-  const email = page.locator("input[type='email'], input[name*='email' i]").first();
-  if ((await email.count()) === 0) {
+  const email = await findEmailField(page);
+  if (!email) {
     const shotId = await recordStep({
       action: "check_email_validation",
       target: "Registration form",

@@ -16,6 +16,9 @@ const login = (onsubmit: string) =>
 const PAGES: Record<string, string> = {
   "/": `<h1>Home</h1><button onclick="this.after('Menu')">Open menu</button>`,
   "/pricing": `<h1>Pricing</h1>`,
+  "/icons":
+    `<button aria-label="Open cart" onclick="this.after('Cart')">+</button>` +
+    `<button aria-label="Delete account" onclick="this.after('Gone')">x</button>`,
   "/linked": `<h1>Home</h1><a href="/missing">Broken</a>`,
   // Mentions "error" but never checks the address.
   "/unchecked": `<p>Read our error policy</p>${form('novalidate onsubmit="return false"')}`,
@@ -135,6 +138,17 @@ describe.skipIf(!findCachedChromiumExecutable())("a scripted run tells the truth
     const r = await run("/before-slow", "click Next, fill Code with 1234");
     expect(r.status("fill")).toEqual(["passed"]);
     expect(r.verdict).toBe("passed");
+  }, 60_000);
+
+  it("clicks an icon button by its label", async () => {
+    const r = await run("/icons", "click Open cart");
+    expect(r.verdict).toBe("passed");
+  }, 60_000);
+
+  it("will not press a destructive control it happens to match", async () => {
+    const r = await run("/icons", "click account");
+    expect(r.status("safety_guard")).toEqual(["skipped"]);
+    expect(r.status("click")).toEqual([]);
   }, 60_000);
 
   it("checks links when asked to", async () => {
