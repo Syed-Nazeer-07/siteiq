@@ -6,14 +6,14 @@ import { chromium, type Browser, type BrowserContext, type Page, type Response }
 import { analyzeRunFindings } from "@/lib/ai";
 import { checkRobotsTxtAllowed } from "@/lib/competitors/robots";
 import { getDb, type FindingRecord, type FindingSeverity, type RunMetrics, type TestRunRecord } from "@/lib/db";
-import { checkDestructiveControl, checkDestructiveInstruction, isSafeUnpromptedControl } from "@/lib/security/action-guard";
+import { checkDestructiveControl, checkDestructiveInstruction } from "@/lib/security/action-guard";
 import { decryptSecretJson, redactSecrets } from "@/lib/security/redactor";
 import { validateUrlWithDns } from "@/lib/security/url-validator";
 import { getEgressProxyUrl } from "@/lib/security/egress-proxy";
 import { saveArtifactBuffer } from "@/lib/storage";
 import { detectCaptchaOrBotChallenge } from "./captcha-detector";
-import { clickAndObserve } from "./click-effect";
 import { controlNames } from "./control-names";
+import { checkButtons } from "./button-checks";
 import { runVerdict } from "@/lib/verdict";
 import {
   aimAt,
@@ -21,7 +21,6 @@ import {
   brokenLinkFinding,
   checkControlSignals,
   checkLink,
-  deadClickFinding,
   findBrokenImages,
   scrollThrough,
   signIn,
@@ -38,7 +37,6 @@ import type {
   CompetitorCaptureResult,
 } from "./provider";
 
-const MAX_BUTTON_CHECKS = 8;
 
 export function findCachedChromiumExecutable(): string | undefined {
   if (process.env.PLAYWRIGHT_EXECUTABLE_PATH && fs.existsSync(process.env.PLAYWRIGHT_EXECUTABLE_PATH)) {
@@ -728,6 +726,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
     const baseOrigin = new URL(run.target_url).origin;
 
     const visited = new Set<string>();
+    /** Pages that loaded, whose buttons are pressed once every page has been scanned. */
+    const scanned: string[] = [];
     const queue: string[] = [pageAddress(run.target_url)];
     /** How each queued page was linked, so it can be reached by clicking the link. */
     const linkFor = new Map<string, { raw: string; text: string }>();
@@ -888,6 +888,8 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         durationMs: Date.now() - navStart,
       });
 
+      if (responseStatus < 400) scanned.push(page.url());
+
       // Performance telemetry on entry page
       if (metrics.pagesCrawled === 1) {
         const perf = await page.evaluate(() => {
@@ -1025,12 +1027,6 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
         durationMs: Date.now() - linkCheckStart,
       });
 
-      // Press the entry page's buttons, only where the owner has authorised interaction
-      if (metrics.pagesCrawled === 1 && ctx.website.is_authorized && ctx.website.ownership_confirmed) {
-        if (await halted()) return "stopped";
-        await this.runButtonChecks(page, metrics, addFinding, recordStep, crawlUntil, halted);
-      }
-
       // Run accessibility & responsive checks on entry page
       if (metrics.pagesCrawled === 1) {
         if (await halted()) return "stopped";
@@ -1056,73 +1052,13 @@ export class PlaywrightBrowserProvider implements BrowserExecutionProvider {
       }
     }
 
-    return "ok";
-  }
-
-  /** Presses each safely named button outside a form and reports the ones that do nothing. */
-  private async runButtonChecks(
-    page: Page,
-    metrics: RunMetrics,
-    addFinding: (item: ReturnType<typeof deadClickFinding>) => void,
-    recordStep: (params: StepInput) => Promise<string | null>,
-    deadline: number,
-    halted: () => Promise<boolean>
-  ): Promise<void> {
-    const start = Date.now();
-    const home = page.url();
-    // Errors seen again only because the page was reloaded must not be counted twice.
-    const reload = async () => {
-      const { jsErrors, failedRequests } = metrics;
-      await page.goto(home, { waitUntil: "domcontentloaded", timeout: 15000 });
-      await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
-      Object.assign(metrics, { jsErrors, failedRequests });
-    };
-    const controls = page.locator("button:visible, [role='button']:visible");
-    const skipped = await controls.evaluateAll((els) =>
-      els.map(
-        (el) =>
-          Boolean(el.closest("form")) ||
-          el.matches(":disabled, [aria-disabled='true'], [aria-pressed='true'], [aria-selected='true'], [aria-current]")
-      )
-    );
-
-    let pressed = 0;
-    let dead = 0;
-    for (const [index, skip] of skipped.entries()) {
-      if (pressed >= MAX_BUTTON_CHECKS || Date.now() > deadline || (await halted())) break;
-      if (skip) continue;
-      try {
-        const names = await controls.nth(index).evaluate(controlNames);
-        if (!isSafeUnpromptedControl(names)) continue;
-        const label = names[0]!.slice(0, 80);
-        // Start each press from a fresh page, so an earlier one cannot change the result.
-        if (pressed > 0) await reload();
-        const effect = await clickAndObserve(page, controls.nth(index));
-        pressed += 1;
-        if (effect) continue;
-        dead += 1;
-        const shotId = await recordStep({
-          action: "click",
-          target: label,
-          status: "failed",
-          detail: `Nothing happened after clicking "${label}"`,
-          page,
-          isFailure: true,
-          durationMs: 0,
-        });
-        addFinding(deadClickFinding(label, home, shotId));
-      } catch {
-        // Covered or removed before it could be pressed: not evidence that it is dead.
-      }
+    // Last, so pressing buttons never costs a page its scan, and only where the owner has authorised interaction.
+    if (ctx.website.is_authorized && ctx.website.ownership_confirmed) {
+      const buttons = { page, metrics, addFinding, recordStep, deadline: crawlUntil, halted };
+      if (!(await checkButtons(buttons, scanned))) return "stopped";
     }
-    if (pressed > 0) await reload().catch(() => {});
-    await recordStep({
-      action: "audit_buttons",
-      target: home,
-      status: dead > 0 ? "failed" : "passed",
-      detail: `Pressed ${pressed} ${pressed === 1 ? "button" : "buttons"}. ${dead} did nothing.`,
-      durationMs: Date.now() - start,
-    });
+
+    return "ok";
   }
 
   private async runAccessibilityCheck(

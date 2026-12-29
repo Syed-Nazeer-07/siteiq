@@ -28,6 +28,15 @@ const server = http.createServer((req, res) => {
           `<button onclick="this.after('bad')">Delete everything</button>`
       )
     );
+  } else if (req.url === "/shop" || req.url === "/shop/cart") {
+    // The same header button on both pages, and a dead one only on the second.
+    const body =
+      `<button onclick="this.after('Menu')">Open menu</button>` +
+      (req.url === "/shop" ? `<a href="/shop/cart">Cart</a>` : `<button>Apply coupon</button>`);
+    res.writeHead(200, { "Content-Type": "text/html" }).end(page(`<h1>Shop</h1>${body}`));
+  } else if (req.url === "/many") {
+    const buttons = Array.from({ length: 23 }, (_, i) => `<button onclick="this.after('.')">Panel ${i}</button>`);
+    res.writeHead(200, { "Content-Type": "text/html" }).end(page(`<h1>Many</h1>${buttons.join("")}`));
   } else if (req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html" }).end(
       page(
@@ -104,7 +113,7 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
     expect(steps.filter((s) => s.action.startsWith("audit_")).every((s) => s.cursor_x === null)).toBe(true);
   }, 90_000);
 
-  const signupRun = async (slug: string, mode: "auto" | "nl", nl_prompt?: string) => {
+  const signupRun = async (slug: string, mode: "auto" | "nl", nl_prompt?: string, start = "signup") => {
     const db = getDb();
     const user = await db.createUser({ email: `${slug}@example.test`, name: slug, password_hash: null });
     const ws = await db.createWorkspace({ name: slug, slug, owner_id: user.id });
@@ -113,7 +122,7 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
       workspace_id: ws.id,
       project_id: project.id,
       name: "Fixture",
-      url: `${base}signup`,
+      url: `${base}${start}`,
       is_authorized: true,
       ownership_confirmed: true,
     });
@@ -123,11 +132,12 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
       website_id: website.id,
       mode,
       nl_prompt,
-      target_url: `${base}signup`,
+      target_url: `${base}${start}`,
     });
     await new PlaywrightBrowserProvider().executeTestRun({ run, website, testCases: [] });
     const findings = await db.listFindingsForRun(ws.id, run.id);
     return {
+      verdict: (await db.getTestRun(ws.id, run.id))?.metrics_json?.verdict,
       dead: findings.filter((f) => f.category === "broken_button").map((f) => f.title),
       steps: await db.listExecutionSteps(ws.id, run.id),
     };
@@ -136,8 +146,27 @@ describe.skipIf(!findCachedChromiumExecutable())("a real browser run", () => {
   it("finds the button that does nothing during an automatic scan", async () => {
     const { dead, steps } = await signupRun("auto-dead", "auto");
     expect(dead).toEqual(['Button does nothing: "Sign up"']);
-    expect(steps.find((s) => s.action === "audit_buttons")?.detail).toBe("Pressed 2 buttons. 1 did nothing.");
+    expect(steps.find((s) => s.action === "audit_buttons")?.detail).toBe(
+      "Pressed 2 buttons. 1 did nothing. Not pressed: 1 with a risky or missing name."
+    );
   }, 90_000);
+
+  it("presses buttons on every scanned page, and a repeated one only once", async () => {
+    const { dead, steps } = await signupRun("auto-pages", "auto", undefined, "shop");
+    expect(dead).toEqual(['Button does nothing: "Apply coupon"']);
+    expect(steps.filter((s) => s.action === "audit_buttons").map((s) => s.detail)).toEqual([
+      "Pressed 1 button. 0 did nothing.",
+      "Pressed 1 button. 1 did nothing. Not pressed: 1 already pressed on an earlier page.",
+    ]);
+  }, 90_000);
+
+  it("says so when there are more buttons than the limit, and does not pass the run", async () => {
+    const { steps, verdict } = await signupRun("auto-many", "auto", undefined, "many");
+    const step = steps.find((s) => s.action === "audit_buttons")!;
+    expect(step.detail).toBe("Pressed 20 buttons. 0 did nothing. Not pressed: 3 over the limit of 20 per run.");
+    expect(step.status).toBe("skipped");
+    expect(verdict).toBe("incomplete");
+  }, 180_000);
 
   it("fails a scripted click that does nothing", async () => {
     const { dead, steps } = await signupRun("nl-dead", "nl", "click the sign up button");
