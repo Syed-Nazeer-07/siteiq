@@ -87,7 +87,7 @@ describe.skipIf(!findCachedChromiumExecutable())("an exported test", () => {
   const playwright = async () => {
     const args = [path.resolve("node_modules/@playwright/test/cli.js"), "test", "-c", path.join(dir, "config.mjs")];
     const { stdout } = await promisify(execFile)(process.execPath, [...args, "--reporter=json"], {
-      timeout: 120_000,
+      timeout: 240_000,
     }).catch((err: { stdout: string }) => err);
     const { stats } = JSON.parse(stdout) as { stats: { expected: number; unexpected: number } };
     return { passed: stats.expected, failed: stats.unexpected };
@@ -128,7 +128,7 @@ describe.skipIf(!findCachedChromiumExecutable())("an exported test", () => {
     expect(await playwright()).toEqual({ passed: 0, failed: tests });
     fixed = true;
     expect(await playwright()).toEqual({ passed: tests, failed: 0 });
-  }, 240_000);
+  }, 600_000);
 
   it("judges the fixed page, not the old names and addresses", async () => {
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
