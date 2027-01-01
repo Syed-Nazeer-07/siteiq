@@ -38,6 +38,7 @@ import type {
   WorkspaceRecord,
   WorkspaceRole,
 } from "./types";
+import { retryAt } from "@/lib/monitoring/schedule";
 
 interface SqliteStatement {
   run(...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
@@ -1940,15 +1941,20 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
     return row ? mapMonitoringConfig(row) : null;
   }
 
-  async listDueMonitoringConfigs(now: string): Promise<MonitoringConfigRecord[]> {
-    const rows = this.db
+  async claimDueMonitoringConfig(cutoff: string): Promise<MonitoringConfigRecord | null> {
+    const row = this.db
       .prepare(
         `SELECT * FROM monitoring_configs
          WHERE enabled = 1 AND (next_check_at IS NULL OR next_check_at <= ?)
-         ORDER BY next_check_at ASC LIMIT 10`
+         ORDER BY next_check_at ASC LIMIT 1`
       )
-      .all(now);
-    return rows.map(mapMonitoringConfig);
+      .get(cutoff);
+    if (!row) return null;
+    const config = mapMonitoringConfig(row);
+    const taken = this.db
+      .prepare(`UPDATE monitoring_configs SET next_check_at = ? WHERE id = ? AND next_check_at IS ?`)
+      .run(retryAt(), config.id, config.next_check_at ?? null);
+    return Number(taken.changes) === 1 ? config : this.claimDueMonitoringConfig(cutoff);
   }
 
   async updateMonitoringConfig(

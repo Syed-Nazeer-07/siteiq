@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
+import { MIN_MONITOR_MINUTES } from "@/lib/monitoring/schedule";
 
 const PatchMonitorSchema = z.object({
   enabled: z.boolean().optional(),
-  frequencyMinutes: z.number().int().min(5).max(10080).optional(),
+  frequencyMinutes: z.number().int().min(MIN_MONITOR_MINUTES).max(10080).optional(),
   alertOnChange: z.boolean().optional(),
   alertOnFailure: z.boolean().optional(),
 });

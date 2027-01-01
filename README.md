@@ -74,7 +74,7 @@ The [queue runner](src/lib/jobs/drain.ts) runs inside the web app by default. To
 
 - **Inline mode** suits a first run. Long browser sessions can hit a hosting provider’s time or memory limits.
 - **Worker mode** needs a running worker to claim queued jobs. If a test stays queued, check the execution mode and worker logs first.
-- **Scheduled checks** need a trigger when the app is idle. `vercel.json` calls `/api/cron/tick` once a day, which needs `CRON_SECRET`. The GitHub Actions worker runs every 30 minutes only when its Supabase secrets are set. A monitor's shorter interval is not met without a running worker or a more frequent trigger.
+- **Scheduled checks** need a trigger when the app is idle, and a monitor's interval (15 minutes at the shortest) is only met with one. On Supabase, set `CRON_SECRET` on the app and run [`supabase/monitor-tick.sql`](supabase/monitor-tick.sql), which calls `/api/cron/tick` every 15 minutes. `vercel.json` also calls it once a day as a fallback. The GitHub Actions worker needs its Supabase secrets, and GitHub can start it hours apart.
 
 ## Architecture
 

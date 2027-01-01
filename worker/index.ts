@@ -4,6 +4,7 @@ import path from "node:path";
 import { getDb, isSupabaseConfigured } from "../src/lib/db";
 import { runSnapshotJob, runTestJob } from "../src/lib/jobs/execute";
 import { runMonitoringCheck } from "../src/lib/monitoring/checker";
+import { dueCutoff } from "../src/lib/monitoring/schedule";
 
 function loadEnvLocal(): void {
   const envPath = path.resolve(process.cwd(), ".env.local");
@@ -79,9 +80,9 @@ async function recoverAndMonitorTick(tickCount: number): Promise<void> {
   }
 
   if (tickCount === 1 || tickCount % 6 === 0) {
-    const due = await db.listDueMonitoringConfigs(new Date().toISOString());
-    for (const cfg of due) {
-      if (!running) break;
+    for (let taken = 0; running && taken < 10; taken += 1) {
+      const cfg = await db.claimDueMonitoringConfig(dueCutoff());
+      if (!cfg) break;
       try {
         console.log(`[worker] Running due monitor ${cfg.id} (${cfg.check_type}): ${cfg.name}`);
         await runMonitoringCheck(cfg);
