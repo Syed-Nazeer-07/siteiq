@@ -125,11 +125,12 @@ No manual migration required. `SqliteSiteIQDatabase` initializes all normalized 
 ### Supabase PostgreSQL Mode
 
 1. Create a Supabase project and configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
-2. Apply all four SQL migrations in order via the Supabase CLI (`npx supabase db push`) or SQL Editor:
+2. Apply all five SQL migrations in order via the Supabase CLI (`npx supabase db push`) or SQL Editor:
    - `supabase/migrations/0001_initial_schema.sql`: provisions the 20 normalized domain tables, indexes, tenant-isolation Row-Level Security (RLS) policies, and artifact retention helper.
    - `supabase/migrations/0002_rate_limits_and_worker_reliability.sql`: provisions `public.rate_limits`, atomic `public.check_rate_limit` RPC, job lease/retry/timeout columns, `public.claim_next_test_run` / `public.claim_next_snapshot` (`FOR UPDATE SKIP LOCKED`) RPCs, composite indexes, and the private `siteiq-artifacts` bucket RLS policies.
    - `supabase/migrations/0003_harden_internal_table_rls.sql`: enables RLS on `users`, `rate_limits`, and `worker_heartbeats` with self-only user policies so unauthenticated PostgREST keys cannot query internal or user rows.
    - `supabase/migrations/0004_step_frame_details.sql`: stores the page address, title and clicked element for each screenshot. Runs still work without it, but the live view then shows no element outline or per-step address.
+   - `supabase/migrations/0005_lock_function_access.sql`: lets only the service role call the functions that run with owner rights, and makes new functions private by default.
 3. Verify schema readiness and create the private storage bucket automatically:
    ```bash
    npx tsx scripts/setup-supabase.ts
