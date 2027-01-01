@@ -17,6 +17,7 @@ import {
   StatusBadge,
 } from "@/components/ui/primitives";
 import { formatUtcDate, formatUtcDateTime, formatUtcTime } from "@/lib/format-date";
+import { MIN_MONITOR_MINUTES } from "@/lib/monitoring/schedule";
 import type {
   CompetitorRecord,
   MonitoringConfigRecord,
@@ -363,11 +364,11 @@ export function MonitoringClient({
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium">
-              Interval (minutes, min 5)
+              Interval (minutes, at least {MIN_MONITOR_MINUTES})
             </label>
             <Input
               type="number"
-              min={5}
+              min={MIN_MONITOR_MINUTES}
               max={10080}
               value={frequencyMinutes}
               onChange={(e) => setFrequencyMinutes(Number(e.target.value))}

@@ -391,7 +391,11 @@ export interface SiteIQDatabase {
   }): Promise<MonitoringConfigRecord>;
   listMonitoringConfigs(workspaceId: string): Promise<MonitoringConfigRecord[]>;
   getMonitoringConfig(workspaceId: string, id: string): Promise<MonitoringConfigRecord | null>;
-  listDueMonitoringConfigs(nowIso: string): Promise<MonitoringConfigRecord[]>;
+  /**
+   * Takes the longest-waiting enabled monitor due by `cutoffIso` and moves its next check on,
+   * so that no other pass can take it too. Null when nothing is due.
+   */
+  claimDueMonitoringConfig(cutoffIso: string): Promise<MonitoringConfigRecord | null>;
   updateMonitoringConfig(
     workspaceId: string,
     id: string,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
+import { MIN_MONITOR_MINUTES } from "@/lib/monitoring/schedule";
 
 const CreateMonitorSchema = z.object({
   name: z.string().min(2).max(120),
@@ -9,7 +10,7 @@ const CreateMonitorSchema = z.object({
   competitorId: z.string().optional().nullable(),
   suiteId: z.string().optional().nullable(),
   checkType: z.enum(["uptime", "ssl", "content", "performance", "competitor", "regression"]),
-  frequencyMinutes: z.number().int().min(5).max(10080).default(60),
+  frequencyMinutes: z.number().int().min(MIN_MONITOR_MINUTES).max(10080).default(60),
   retryLimit: z.number().int().min(0).max(5).default(2),
   timeoutMs: z.number().int().min(2000).max(30000).default(15000),
   alertOnChange: z.boolean().default(true),

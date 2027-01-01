@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { getDb } from "@/lib/db";
 import { runMonitoringCheck } from "@/lib/monitoring/checker";
+import { dueCutoff } from "@/lib/monitoring/schedule";
 import { runSnapshotJob, runTestJob } from "./execute";
 import { runsInline } from "./mode";
 
@@ -34,15 +35,15 @@ export async function drainQueue(): Promise<{ runs: number; snapshots: number; m
     done.snapshots += 1;
   }
 
-  const due = await db.listDueMonitoringConfigs(new Date().toISOString());
-  for (const config of due.slice(0, MAX_MONITORS_PER_PASS)) {
-    if (remaining() < MIN_JOB_MS) break;
+  while (done.monitors < MAX_MONITORS_PER_PASS && remaining() >= MIN_JOB_MS) {
+    const config = await db.claimDueMonitoringConfig(dueCutoff());
+    if (!config) break;
     try {
       await runMonitoringCheck(config);
-      done.monitors += 1;
     } catch (err) {
       console.error(`[jobs] Monitor check failed ${config.id}:`, err);
     }
+    done.monitors += 1;
   }
 
   return done;

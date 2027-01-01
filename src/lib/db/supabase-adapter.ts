@@ -1087,14 +1087,25 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
     return res.data as MonitoringConfigRecord | null;
   }
 
-  async listDueMonitoringConfigs(now: string): Promise<MonitoringConfigRecord[]> {
+  async claimDueMonitoringConfig(cutoff: string): Promise<MonitoringConfigRecord | null> {
     const res = await this.client
       .from("monitoring_configs")
       .select("*")
       .eq("enabled", true)
-      .or(`next_check_at.is.null,next_check_at.lte.${now}`)
+      .or(`next_check_at.is.null,next_check_at.lte.${cutoff}`)
+      .order("next_check_at", { ascending: true, nullsFirst: true })
       .limit(10);
-    return (res.data ?? []) as MonitoringConfigRecord[];
+    for (const config of (res.data ?? []) as MonitoringConfigRecord[]) {
+      const next = new Date(Date.now() + config.frequency_minutes * 60_000).toISOString();
+      const move = this.client.from("monitoring_configs").update({ next_check_at: next }).eq("id", config.id);
+      // Only succeeds if nobody moved it since it was read.
+      const taken = await (config.next_check_at
+        ? move.eq("next_check_at", config.next_check_at)
+        : move.is("next_check_at", null)
+      ).select("id");
+      if (taken.data?.length) return config;
+    }
+    return null;
   }
 
   async updateMonitoringConfig(
