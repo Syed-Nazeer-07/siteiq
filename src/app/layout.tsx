@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: "SiteIQ: find what is broken on your website",
   description:
     "Check any page free, run real browser tests on your own site, and watch for changes.",
+  openGraph: { type: "website", siteName: "SiteIQ" },
+  twitter: { card: "summary_large_image" },
 };
 
 /** Applies the saved theme before first paint, so dark mode never flashes light. */
