@@ -33,3 +33,37 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  database:
+    name: Production database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start a local Supabase and apply the migrations
+        run: |
+          supabase init --force
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,mailpit,postgres-meta,supavisor
+
+      - name: Run the database tests against it
+        run: |
+          eval "$(supabase status -o env)"
+          SITEIQ_CONTRACT_SUPABASE_URL="$API_URL" SITEIQ_CONTRACT_SUPABASE_KEY="$SERVICE_ROLE_KEY" \
+            npx vitest run tests/unit/db-contract.test.ts
+
