@@ -7,6 +7,14 @@ export const MIN_MONITOR_MINUTES = 15;
  */
 const EARLY_MS = 2 * 60_000;
 
+/**
+ * When a claimed monitor may be taken again if its check dies before recording a result.
+ * A check that finishes sets the real next time, a full interval away.
+ */
+export function retryAt(now = Date.now()): string {
+  return new Date(now + MIN_MONITOR_MINUTES * 60_000).toISOString();
+}
+
 export function dueCutoff(now = Date.now()): string {
   return new Date(now + EARLY_MS).toISOString();
 }

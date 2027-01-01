@@ -6,7 +6,7 @@ import { getDb, resetDbForTests } from "@/lib/db";
 import { dueCutoff, MIN_MONITOR_MINUTES } from "@/lib/monitoring/schedule";
 
 describe("taking due monitors", () => {
-  let add: (name: string, dueInMinutes: number) => Promise<void>;
+  let add: (name: string, dueInMinutes: number, everyMinutes?: number) => Promise<void>;
 
   beforeAll(async () => {
     process.env.SITEIQ_FORCE_LOCAL_DB = "1";
@@ -20,10 +20,10 @@ describe("taking due monitors", () => {
       workspace_id: workspace.id, project_id: project.id, name: "Due", url: "https://example.com/",
       is_authorized: true, ownership_confirmed: true,
     });
-    add = async (name, dueInMinutes) => {
+    add = async (name, dueInMinutes, everyMinutes = MIN_MONITOR_MINUTES) => {
       const monitor = await db.createMonitoringConfig({
         workspace_id: workspace.id, website_id: website.id, name, check_type: "uptime",
-        frequency_minutes: MIN_MONITOR_MINUTES,
+        frequency_minutes: everyMinutes,
       });
       await db.updateMonitoringConfig(workspace.id, monitor.id, {
         next_check_at: new Date(Date.now() + dueInMinutes * 60_000).toISOString(),
@@ -41,5 +41,17 @@ describe("taking due monitors", () => {
     const taken = await Promise.all(Array.from({ length: 5 }, () => db.claimDueMonitoringConfig(dueCutoff())));
 
     expect(taken.map((monitor) => monitor?.name ?? null)).toEqual(["oldest", "recent", "almost due", null, null]);
+  });
+
+  it("offers a monitor again soon if its check never records a result", async () => {
+    const db = getDb();
+    await add("weekly", -1, 10080);
+    const taken = await db.claimDueMonitoringConfig(dueCutoff());
+    expect(taken?.name).toBe("weekly");
+
+    const held = await db.getMonitoringConfig(taken!.workspace_id, taken!.id);
+    const minutes = (Date.parse(held!.next_check_at!) - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(MIN_MONITOR_MINUTES - 1);
+    expect(minutes).toBeLessThanOrEqual(MIN_MONITOR_MINUTES);
   });
 });

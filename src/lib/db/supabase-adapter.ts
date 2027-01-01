@@ -34,6 +34,7 @@ import type {
   WorkspaceRecord,
   WorkspaceRole,
 } from "./types";
+import { retryAt } from "@/lib/monitoring/schedule";
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -1096,8 +1097,7 @@ export class SupabaseSiteIQDatabase implements SiteIQDatabase {
       .order("next_check_at", { ascending: true, nullsFirst: true })
       .limit(10);
     for (const config of (res.data ?? []) as MonitoringConfigRecord[]) {
-      const next = new Date(Date.now() + config.frequency_minutes * 60_000).toISOString();
-      const move = this.client.from("monitoring_configs").update({ next_check_at: next }).eq("id", config.id);
+      const move = this.client.from("monitoring_configs").update({ next_check_at: retryAt() }).eq("id", config.id);
       // Only succeeds if nobody moved it since it was read.
       const taken = await (config.next_check_at
         ? move.eq("next_check_at", config.next_check_at)

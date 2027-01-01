@@ -38,6 +38,7 @@ import type {
   WorkspaceRecord,
   WorkspaceRole,
 } from "./types";
+import { retryAt } from "@/lib/monitoring/schedule";
 
 interface SqliteStatement {
   run(...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
@@ -1950,10 +1951,9 @@ export class SqliteSiteIQDatabase implements SiteIQDatabase {
       .get(cutoff);
     if (!row) return null;
     const config = mapMonitoringConfig(row);
-    const next = new Date(Date.now() + config.frequency_minutes * 60_000).toISOString();
     const taken = this.db
       .prepare(`UPDATE monitoring_configs SET next_check_at = ? WHERE id = ? AND next_check_at IS ?`)
-      .run(next, config.id, config.next_check_at ?? null);
+      .run(retryAt(), config.id, config.next_check_at ?? null);
     return Number(taken.changes) === 1 ? config : this.claimDueMonitoringConfig(cutoff);
   }
 
